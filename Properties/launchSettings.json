@@ -1,0 +1,23 @@
+{
+  "profiles": {
+    "WitnessBuild": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development",
+        "JENKINS_URL": "https://your-jenkins-server",
+        "JENKINS_USER": "your-user",
+        "JENKINS_API_TOKEN": "your-token",
+        "JENKINS_JOB": "your-job-path",
+        "SYSDEV_DIR": "",
+        "WITNESS_TITLE": "",
+        "JENKINS_BUILD_TIMEOUT_SECONDS": "7200",
+        "SSH_PATH": "ssh",
+        "SCP_PATH": "scp",
+        "LINUX_HOST": "",
+        "LINUX_USER": "",
+        "LINUX_KEY_PATH": "",
+        "LINUX_DEST_DIR": ""
+      }
+    }
+  }
+}

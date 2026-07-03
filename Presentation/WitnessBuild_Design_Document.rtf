@@ -1,0 +1,445 @@
+{\rtf1\ansi\ansicpg1252\deff0\nouicompat\deflang1033
+{\fonttbl{\f0\fnil\fcharset0 Calibri;}{\f1\fmodern\fcharset0 Consolas;}}
+{\colortbl ;\red128\green128\blue128;}
+{\stylesheet{\s0\f0\fs22 Normal;}}
+\viewkind4\uc1\paperw12240\paperh15840\margl1080\margr1080\margt900\margb900
+\pard\qc\sa200\f0\fs56\b WitnessBuild\par
+\pard\qc\sa120\f0\fs36\b Design Document\par\b0
+\pard\qc\sa120\f0\fs24\i Automated Witness Build Evidence Collection for IGT ACEREST 3.0\par\i0
+\pard\qc\sa400\f0\fs22 Version 1.0   |   April 2026\par
+\page
+\pard\sa120\keepn\f0\fs36\b 1. Executive Summary\par\b0\fs22 
+\pard\sa80\f0\fs22 WitnessBuild is a .NET 8 Windows Forms application that automates the witness build evidence collection process for IGT ACEREST 3.0 releases. It replaces a manual, error-prone, multi-tool workflow (PowerPoint slide capture, Jenkins triggering, SSH terminal commands, manual hashing, manual packaging) with a single, repeatable, screen-recorded pipeline.\par 
+\pard\sa80\f0\fs22 The application orchestrates five sequential stages and produces a tamper-evident evidence bundle (recorded video, build artifacts, console transcript, SHA-256 hashes, manifest) inside a timestamped run folder.\par 
+\pard\sa100\keepn\f0\fs28\b 1.1 Goals\par\b0\fs22 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Reduce witness build effort from ~2 hours of manual work to a single button click.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Produce auditable, reproducible evidence (no manual screenshot stitching).\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Eliminate human transcription errors in console output.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Provide cryptographic proof (SHA-256) that delivered binaries match recorded ones.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Keep the dependency footprint minimal (4 NuGet packages, no heavy frameworks).\par 
+\pard\sa80\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 1.2 Non-Goals\par\b0\fs22 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Replacing Jenkins, SSH, or PowerPoint themselves. WitnessBuild orchestrates them.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Cross-platform support. Windows-only by design (PowerPoint COM, WinForms).\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Long-term archival of run artifacts. Out of scope; user manages disk.\par 
+\pard\sa80\f0\fs22 
+\pard\sa120\keepn\f0\fs36\b 2. System Overview\par\b0\fs22 
+\pard\sa100\keepn\f0\fs28\b 2.1 Technology Stack\par\b0\fs22 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx9000
+\pard\intbl\b\f0\fs20 Property\b0\cell 
+\pard\intbl\b\f0\fs20 Value\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Framework\b0\cell 
+\pard\intbl\f0\fs20 .NET 8 (net8.0-windows10.0.19041.0), WinForms\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Language\b0\cell 
+\pard\intbl\f0\fs20 C# 12\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Build Tool\b0\cell 
+\pard\intbl\f0\fs20 Visual Studio 2022 MSBuild (COM Interop)\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 UI\b0\cell 
+\pard\intbl\f0\fs20 Windows Forms (single SettingsForm with 5 tabs)\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Office Automation\b0\cell 
+\pard\intbl\f0\fs20 Microsoft.Office.Interop.PowerPoint COM\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Remote Execution\b0\cell 
+\pard\intbl\f0\fs20 SSH/SCP via OpenSSH process invocation\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Jenkins\b0\cell 
+\pard\intbl\f0\fs20 REST API + Crumb-issuer authentication\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Configuration\b0\cell 
+\pard\intbl\f0\fs20 appsettings.json + Microsoft.Extensions.Configuration\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 AI (optional)\b0\cell 
+\pard\intbl\f0\fs20 AiService.cs supporting 6 providers (Ollama / OpenAI / Azure / AWS Bedrock / GitHub Copilot / None)\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 NuGet packages\b0\cell 
+\pard\intbl\f0\fs20 4 (Microsoft.Extensions.Configuration family only)\b0\cell 
+\row 
+\pard\sa120\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 2.2 Operating Environment\par\b0\fs22 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Operator workstation: Windows 10 build 19041+, x64.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Microsoft Office (PowerPoint) installed for COM automation.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab OpenSSH client on PATH (built into Windows 10/11).\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Network access to Jenkins controller and Linux build host.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Linux build host: RHEL 9.6, root SSH access via key (~/.ssh/id_ed25519).\par 
+\pard\sa80\f0\fs22 
+\pard\sa120\keepn\f0\fs36\b 3. Pipeline Architecture\par\b0\fs22 
+\pard\sa80\f0\fs22 The pipeline runs as five sequential stages. Failure in any stage triggers RollbackManager which closes PowerPoint, stops the recorder, terminates SSH sessions, and marks the run folder as failed.\par 
+\pard\sa100\keepn\f0\fs28\b 3.1 Stage Map\par\b0\fs22 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx9000
+\pard\intbl\b\f0\fs20 #\b0\cell 
+\pard\intbl\b\f0\fs20 Stage\b0\cell 
+\pard\intbl\b\f0\fs20 Purpose\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 1\b0\cell 
+\pard\intbl\f0\fs20 Stage1_PreFlightChecker\b0\cell 
+\pard\intbl\f0\fs20 Validate directories, Jenkins reachability, SSH key presence, Linux host connectivity. Download last-good artifact for diff.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 2\b0\cell 
+\pard\intbl\f0\fs20 Stage2_PresentationManager\b0\cell 
+\pard\intbl\f0\fs20 Open PowerPoint, create title slide, start Office screen recording.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 3\b0\cell 
+\pard\intbl\f0\fs20 Stage3_JenkinsBuildRunner\b0\cell 
+\pard\intbl\f0\fs20 Trigger Jenkins job, monitor queue + build, capture console in browser, download artifacts.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 4\b0\cell 
+\pard\intbl\f0\fs20 Stage4_ConsoleScriptRunner\b0\cell 
+\pard\intbl\f0\fs20 Push generated witness scripts to Linux, run them in a maximized visible terminal with typewriter effect, verify SHA-1 of each pushed file.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 5\b0\cell 
+\pard\intbl\f0\fs20 Stage5_EvidenceWriter\b0\cell 
+\pard\intbl\f0\fs20 Add Thank-You slide, stop recording, hash all artifacts (SHA-256), write manifest.json into run folder.\b0\cell 
+\row 
+\pard\sa120\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 3.2 Run Folder Layout\par\b0\fs22 
+\pard\sa0\f1\fs18 sysdev/\par 
+\pard\sa0\f1\fs18   runs/\par 
+\pard\sa0\f1\fs18     2026_04_29__15_30_12/\par 
+\pard\sa0\f1\fs18       WitnessBuild.pptx\par 
+\pard\sa0\f1\fs18       Recording.mp4\par 
+\pard\sa0\f1\fs18       console_transcript.txt\par 
+\pard\sa0\f1\fs18       artifacts/\par 
+\pard\sa0\f1\fs18         make-acerest-papush.sh\par 
+\pard\sa0\f1\fs18         ...\par 
+\pard\sa0\f1\fs18       hashes.sha256\par 
+\pard\sa0\f1\fs18       manifest.json\par 
+\pard\sa80\f0\fs22 
+\pard\sa120\keepn\f0\fs36\b 4. UI Design (Settings Form)\par\b0\fs22 
+\pard\sa80\f0\fs22 The application is a single dialog (SettingsForm.cs) maximized on launch, with five tabs. The form auto-saves to appsettings.json on every change. The bottom button bar has Save Settings and Cancel; the SSH/Run tab also hosts the primary Run on Linux button.\par 
+\pard\sa100\keepn\f0\fs28\b 4.1 Tab Inventory\par\b0\fs22 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx9000
+\pard\intbl\b\f0\fs20 #\b0\cell 
+\pard\intbl\b\f0\fs20 Tab\b0\cell 
+\pard\intbl\b\f0\fs20 Primary Fields\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 0\b0\cell 
+\pard\intbl\f0\fs20 Jenkins / General\b0\cell 
+\pard\intbl\f0\fs20 Jenkins URL, credentials, recursive job picker, branch picker, sysdev_dir, recording dir.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 1\b0\cell 
+\pard\intbl\f0\fs20 PPT Slides\b0\cell 
+\pard\intbl\f0\fs20 Slide titles/subtitles, theme, font, colors, slide-show timing spinners, build timeout.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 2\b0\cell 
+\pard\intbl\f0\fs20 SSH / Run Pipeline\b0\cell 
+\pard\intbl\f0\fs20 Host, user, SSH key path, remote dest dir, Test SSH, Run on Linux button, generated script preview.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 3\b0\cell 
+\pard\intbl\f0\fs20 File Copy\b0\cell 
+\pard\intbl\f0\fs20 3-stage copy wizard: Configure source/dest, Discover services, Execute SCP/local copy.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 4\b0\cell 
+\pard\intbl\f0\fs20 AI Agent\b0\cell 
+\pard\intbl\f0\fs20 LLM provider config, Test connection, Setup guide, Ask AI chatbot.\b0\cell 
+\row 
+\pard\sa120\f0\fs22 
+\pard\sa120\keepn\f0\fs36\b 5. Functional Components\par\b0\fs22 
+\pard\sa100\keepn\f0\fs28\b 5.1 Recording\par\b0\fs22 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Uses Office Insert > Screen Recording feature via PowerPoint COM + simulated input.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Records the full primary display in MP4.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Recording starts after the title slide is shown and stops just before the Thank-You slide.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab InputSimulator.cs sends Win+Shift+R, then the Stop combination via SendInput P/Invoke.\par 
+\pard\sa80\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 5.2 Jenkins Integration\par\b0\fs22 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab JenkinsClient.cs uses HttpClient with cookie container for session.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Fetches Crumb from /crumbIssuer/api/json before mutating calls.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Recursively walks /api/json?tree=jobs[name,url,jobs[...]] for nested folders.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Triggers via /buildWithParameters or /build endpoint, polls /lastBuild/api/json until completion.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Downloads artifacts using /lastSuccessfulBuild/artifact/<path> URLs.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Console capture: opens /console URL in default browser for live tailing during recording.\par 
+\pard\sa80\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 5.3 SSH / SCP Layer\par\b0\fs22 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab SshHelper.cs wraps ssh.exe and scp.exe via System.Diagnostics.Process.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Default 120 s timeout per process; configurable per-call.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Authenticated via SSH key (~/.ssh/id_ed25519); key auto-detected by SettingsLoader.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Bash strings escaped via EscapeBashString; only the single-quote case is special.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Visible terminal launch pattern: write a .bat that runs ssh ... "bash <remote-path>", then cmd.exe /c start /max /wait on the bat.\par 
+\pard\sa80\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 5.4 Witness Script Generation\par\b0\fs22 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab ScriptBuilder.DiscoverRemoteServicesAsync() walks the remote push folder for Image/ and Src/ children.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab ScriptBuilder.GenerateDiscoveredScript() emits flat, explicit per-service commands (no loops, no functions).\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab PaPush lines are emitted as comments: they have already executed and must not re-run.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Each artifact gets its own witness file: Scripts/witness_<artifactName>.sh.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Generated scripts are tracked in witness_scripts.json with SHA-256 (WitnessScriptTracker.cs).\par 
+\pard\sa80\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 5.5 Typewriter Display Effect\par\b0\fs22 
+\pard\sa80\f0\fs22 The runner wrapper prints each command character-by-character before executing it, so the screen recording shows the operator typing. Implementation uses bash:\par 
+\pard\sa0\f1\fs18 echo "cmd" | while IFS= read -r -n1 c; do\par 
+\pard\sa0\f1\fs18   printf "%s" "$c"\par 
+\pard\sa0\f1\fs18   sleep 0.02\par 
+\pard\sa0\f1\fs18 done\par 
+\pard\sa0\f1\fs18 echo\par 
+\pard\sa0\f1\fs18 cmd\par 
+\pard\sa80\f0\fs22 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab 20 ms per character (was 40 ms; adjusted for tighter pacing).\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab 1 second pause after typing, 2 seconds after execution.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Hard-stops on $? != 0 so failures are recorded faithfully.\par 
+\pard\sa80\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 5.6 Evidence and Hashing\par\b0\fs22 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Stage5_EvidenceWriter computes SHA-256 of every artifact file.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab manifest.json records: timestamp, Jenkins job, build number, branch, host, files[], hashes[], operator name.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Witness script SHA-1 is verified against the remote copy (sha1sum) immediately after upload.\par 
+\pard\sa80\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 5.7 AI Agent (Optional)\par\b0\fs22 
+\pard\sa80\f0\fs22 AiService.cs provides advisory-only LLM access. Six providers selectable from the AI Agent tab; zero new NuGet packages added. The agent never modifies files or executes commands.\par 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx9000
+\pard\intbl\b\f0\fs20 Provider\b0\cell 
+\pard\intbl\b\f0\fs20 Auth\b0\cell 
+\pard\intbl\b\f0\fs20 Notes\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 None\b0\cell 
+\pard\intbl\f0\fs20 n/a\b0\cell 
+\pard\intbl\f0\fs20 AI features disabled.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Ollama\b0\cell 
+\pard\intbl\f0\fs20 none (local)\b0\cell 
+\pard\intbl\f0\fs20 Hits http://localhost:11434/api/chat.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 OpenAI\b0\cell 
+\pard\intbl\f0\fs20 API key\b0\cell 
+\pard\intbl\f0\fs20 Standard /v1/chat/completions endpoint.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Azure OpenAI\b0\cell 
+\pard\intbl\f0\fs20 API key + endpoint\b0\cell 
+\pard\intbl\f0\fs20 Azure-specific deployment URL.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 AWS Bedrock\b0\cell 
+\pard\intbl\f0\fs20 AccessKey + Secret\b0\cell 
+\pard\intbl\f0\fs20 Manual SigV4 signing in code (no AWS SDK).\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 GitHub Copilot\b0\cell 
+\pard\intbl\f0\fs20 Token\b0\cell 
+\pard\intbl\f0\fs20 Copilot inference endpoint.\b0\cell 
+\row 
+\pard\sa120\f0\fs22 
+\pard\sa120\keepn\f0\fs36\b 6. Configuration\par\b0\fs22 
+\pard\sa80\f0\fs22 All operational parameters live in appsettings.json. The file is auto-saved by SettingsLoader.cs whenever the SettingsForm modifies a property. Keys map 1:1 onto Settings.cs properties.\par 
+\pard\sa100\keepn\f0\fs28\b 6.1 Key Sections\par\b0\fs22 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx9000
+\pard\intbl\b\f0\fs20 Section\b0\cell 
+\pard\intbl\b\f0\fs20 Purpose\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Jenkins\b0\cell 
+\pard\intbl\f0\fs20 URL, user, token, job path, branch.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Powerpoint\b0\cell 
+\pard\intbl\f0\fs20 Slide titles/subtitles, theme, fonts, colors, timing, recording dir.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Ssh\b0\cell 
+\pard\intbl\f0\fs20 Host, user, key path, remote dest dir.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 FileCopy\b0\cell 
+\pard\intbl\f0\fs20 Source roots, destination root, services list.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Ai\b0\cell 
+\pard\intbl\f0\fs20 Provider, endpoint, model, API key, agent prompts.\b0\cell 
+\row 
+\pard\sa120\f0\fs22 
+\pard\sa120\keepn\f0\fs36\b 7. Error Handling and Rollback\par\b0\fs22 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Every stage is wrapped in try/catch that funnels to RollbackManager.cs.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Rollback closes any open PowerPoint via COM Quit(), terminates the recording process, kills SSH child processes, and marks the run folder with a FAILED.txt sentinel.\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Pre-flight failures abort before recording starts (no partial evidence produced).\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Network and SSH timeouts use the 120 s default; long-running steps override per-call.\par 
+\pard\sa80\f0\fs22 
+\pard\sa120\keepn\f0\fs36\b 8. Distribution and Build\par\b0\fs22 
+\pard\sa100\keepn\f0\fs28\b 8.1 Building the EXE\par\b0\fs22 
+\pard\sa80\f0\fs22 Use Visual Studio 2022 MSBuild. dotnet build fails with MSB4803 because of the PowerPoint COM Interop reference. The Build_and_Package.bat script wraps the full sequence.\par 
+\pard\sa0\f1\fs18 :: Path\par 
+\pard\sa0\f1\fs18 set MSBUILD=C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\MSBuild\\Current\\Bin\\MSBuild.exe\par 
+\pard\sa0\f1\fs18 \par 
+\pard\sa0\f1\fs18 :: Clean obj cache to avoid RID-pinned restore state\par 
+\pard\sa0\f1\fs18 rmdir /s /q obj\par 
+\pard\sa0\f1\fs18 \par 
+\pard\sa0\f1\fs18 :: Restore + Build with empty RuntimeIdentifier (framework-dependent)\par 
+\pard\sa0\f1\fs18 "%MSBUILD%" WitnessBuild.csproj /t:Restore /p:Configuration=Debug /p:RuntimeIdentifier= /v:minimal\par 
+\pard\sa0\f1\fs18 "%MSBUILD%" WitnessBuild.csproj /t:Build   /p:Configuration=Debug /p:RuntimeIdentifier= /v:minimal\par 
+\pard\sa80\f0\fs22 
+\pard\sa80\f0\fs22 Output: bin\\Debug\\net8.0-windows10.0.19041.0\\WitnessBuild.exe\par 
+\pard\sa100\keepn\f0\fs28\b 8.2 Packaging for a Tester\par\b0\fs22 
+\pard\sa80\f0\fs22 Run Build_and_Package.bat at the repo root. It builds, stages a clean folder under publish\\WitnessBuild_for_test\\, drops a READ_ME_FIRST.txt and the Install_and_Run.bat launcher, and zips the lot.\par 
+\pard\sa100\keepn\f0\fs28\b 8.3 Tester Onboarding\par\b0\fs22 
+\pard\sa80\f0\fs22 The tester unzips and double-clicks Install_and_Run.bat. The launcher detects whether .NET 8 Desktop Runtime is installed; if missing, it prompts for consent and downloads the official Microsoft installer (https://aka.ms/dotnet/8.0/windowsdesktop-runtime-win-x64.exe) before launching WitnessBuild.exe.\par 
+\pard\sa120\keepn\f0\fs36\b 9. File Reference\par\b0\fs22 
+\pard\sa100\keepn\f0\fs28\b 9.1 Top-Level\par\b0\fs22 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx9000
+\pard\intbl\b\f0\fs20 File\b0\cell 
+\pard\intbl\b\f0\fs20 Purpose\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Program.cs\b0\cell 
+\pard\intbl\f0\fs20 Entry point; runs MainAsync orchestrating the 5 stages.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Settings.cs\b0\cell 
+\pard\intbl\f0\fs20 Strongly-typed configuration POCO.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 SettingsLoader.cs\b0\cell 
+\pard\intbl\f0\fs20 Load/save appsettings.json; auto-detects SSH keys.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 AiService.cs\b0\cell 
+\pard\intbl\f0\fs20 LLM client for 6 providers.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 SshHelper.cs\b0\cell 
+\pard\intbl\f0\fs20 SSH/SCP process wrapper (RunSshAsync, RunScpAsync).\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 SshKeySetup.cs\b0\cell 
+\pard\intbl\f0\fs20 First-run SSH key generation / push helper.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 JenkinsClient.cs\b0\cell 
+\pard\intbl\f0\fs20 Jenkins REST/crumb client.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 PresentationManager.cs\b0\cell 
+\pard\intbl\f0\fs20 PowerPoint COM session helper.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 LinuxPostBuild.cs\b0\cell 
+\pard\intbl\f0\fs20 Post-build Linux verification helpers.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Evidence.cs\b0\cell 
+\pard\intbl\f0\fs20 Evidence model / hashing primitives.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 InputSimulator.cs\b0\cell 
+\pard\intbl\f0\fs20 Keyboard/mouse SendInput P/Invoke.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 NativeMethods.cs\b0\cell 
+\pard\intbl\f0\fs20 Win32 P/Invoke for window mgmt.\b0\cell 
+\row 
+\pard\sa120\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 9.2 Stages/\par\b0\fs22 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx9000
+\pard\intbl\b\f0\fs20 File\b0\cell 
+\pard\intbl\b\f0\fs20 Role\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Stage1_PreFlightChecker.cs\b0\cell 
+\pard\intbl\f0\fs20 Pre-flight checks; download last-good.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Stage2_PresentationManager.cs\b0\cell 
+\pard\intbl\f0\fs20 PowerPoint orchestration.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Stage3_JenkinsBuildRunner.cs\b0\cell 
+\pard\intbl\f0\fs20 Jenkins trigger + monitor + artifact pull.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Stage4_ConsoleScriptRunner.cs\b0\cell 
+\pard\intbl\f0\fs20 SSH script execution with typewriter effect.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Stage5_EvidenceWriter.cs\b0\cell 
+\pard\intbl\f0\fs20 Hashing, manifest, Thank-You slide.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 RollbackManager.cs\b0\cell 
+\pard\intbl\f0\fs20 Cleanup on failure.\b0\cell 
+\row 
+\pard\sa120\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b 9.3 UI/\par\b0\fs22 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx9000
+\pard\intbl\b\f0\fs20 File\b0\cell 
+\pard\intbl\b\f0\fs20 Role\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 SettingsForm.cs\b0\cell 
+\pard\intbl\f0\fs20 5-tab settings dialog (main UI).\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 ScriptBuilder.cs\b0\cell 
+\pard\intbl\f0\fs20 Discovers remote services, generates witness scripts.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 ScriptDefinition.cs\b0\cell 
+\pard\intbl\f0\fs20 Witness script model.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 WitnessScriptTracker.cs\b0\cell 
+\pard\intbl\f0\fs20 JSON-based tracker with SHA-256 comparison.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 ScriptPreparePanel.cs\b0\cell 
+\pard\intbl\f0\fs20 Script preparation UI panel.\b0\cell 
+\row 
+\pard\sa120\f0\fs22 
+\pard\sa120\keepn\f0\fs36\b 10. Glossary\par\b0\fs22 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx9000
+\pard\intbl\b\f0\fs20 Term\b0\cell 
+\pard\intbl\b\f0\fs20 Meaning\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 ACEREST 3.0\b0\cell 
+\pard\intbl\f0\fs20 IGT product whose installer is being witnessed.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 PaPush\b0\cell 
+\pard\intbl\f0\fs20 Linux script that pushes built artifacts into the Image/ folder.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Witness Script\b0\cell 
+\pard\intbl\f0\fs20 Auto-generated bash file run on the Linux host to demonstrate the build outputs.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Run Folder\b0\cell 
+\pard\intbl\f0\fs20 Timestamped output directory under sysdev/runs/.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Crumb\b0\cell 
+\pard\intbl\f0\fs20 Jenkins CSRF token required for POSTs.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Typewriter Effect\b0\cell 
+\pard\intbl\f0\fs20 Visual effect where commands are printed char-by-char before execution.\b0\cell 
+\row 
+\trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx4500\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\cellx9000
+\pard\intbl\f0\fs20 Framework-Dependent\b0\cell 
+\pard\intbl\f0\fs20 A build that requires .NET runtime to be installed on the target machine.\b0\cell 
+\row 
+\pard\sa120\f0\fs22 
+\pard\sa100\keepn\f0\fs28\b Document End\par\b0\fs22 
+\pard\sa80\f0\fs22 For canonical, always-up-to-date feature details refer to FEATURES.md in the repository root. This document is a snapshot generated on 2026-04-29 17:00.\par 
+}

@@ -1351,6 +1351,7 @@ internal sealed class SettingsForm : Form
             // ══════════════════════════════════════════════════════════════
             _lblRunStatus.Text = $"Connecting to {user}@{host}...";
             var (sshCode, sshOut, _) = await SshHelper.RunSshAsync(cfg, "echo CONNECTED");
+            //Linux skip 
             if (sshCode != 0 || !sshOut.Contains("CONNECTED"))
             {
                 _lblRunStatus.Text = $"Cannot connect to {user}@{host}.";
@@ -2873,7 +2874,7 @@ internal sealed class SettingsForm : Form
 
             var dict = new Dictionary<string, object>
             {
-                ["Jenkins"] = new { Url = _txtJenkinsUrl.Text.Trim(), User = _txtJenkinsUser.Text.Trim(), ApiToken = _txtJenkinsToken.Text.Trim(), Job = GetFullJobPath(), BuildTimeoutSeconds = int.TryParse(_txtBuildTimeout.Text, out var t) ? t : 7200 },
+                ["Jenkins"] = new { Url = _txtJenkinsUrl.Text.Trim(), User = _txtJenkinsUser.Text.Trim(), ApiToken = _txtJenkinsToken.Text.Trim(), Job = GetFullJobPath(), JobBranch = _cmbBranch.Text.Trim(), BuildTimeoutSeconds = int.TryParse(_txtBuildTimeout.Text, out var t) ? t : 7200 },
                 ["SysdevDir"] = _txtSysdevDir.Text.Trim(),
                 ["WitnessTitle"] = _txtWitnessTitle.Text.Trim(),
                 ["Slides"] = new { Slide1Title = _txtSlide1Title.Text.Trim(), Slide1Subtitle = _txtSlide1Subtitle.Text.Trim(), Slide2Title = _txtSlide2Title.Text.Trim(), Slide2Subtitle = _txtSlide2Subtitle.Text.Trim(), Slide3Title = _txtSlide3Title.Text.Trim(), Slide3Subtitle = _txtSlide3Subtitle.Text.Trim() },
@@ -2926,6 +2927,7 @@ internal sealed class SettingsForm : Form
         JenkinsUser = _txtJenkinsUser.Text.Trim(),
         JenkinsToken = _txtJenkinsToken.Text.Trim(),
         JobPath = GetFullJobPath(),
+        JobBranch = _cmbBranch.Text.Trim(),
         SysdevBase = _txtSysdevDir.Text.Trim(),
         WitnessTitle = _txtWitnessTitle.Text.Trim(),
         BuildTimeoutSeconds = int.TryParse(_txtBuildTimeout.Text, out var t) ? t : 7200,

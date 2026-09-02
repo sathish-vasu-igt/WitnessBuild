@@ -39,9 +39,11 @@ static class SettingsLoader
             JenkinsUser = C("Jenkins:User", true) ?? "",
             JenkinsToken = C("Jenkins:ApiToken", true) ?? "",
             JobPath = C("Jenkins:Job", true) ?? "",
+            JobBranch = C("Jenkins:JobBranch") ?? ExtractBranchFromJobPath(C("Jenkins:Job", true) ?? ""),
             SysdevBase = C("SysdevDir") ?? Path.Combine(Environment.CurrentDirectory, "sysdev"),
             WitnessTitle = C("WitnessTitle") ?? $"Witness � {DateTime.Now:yyyy-MM-dd HH:mm}",
             BuildTimeoutSeconds = int.TryParse(C("Jenkins:BuildTimeoutSeconds"), out var t) ? t : 7200,
+            DeleteFailedBuilds = ParseBool("Jenkins:DeleteFailedBuilds", defaultValue: true),
 
             FfmpegFallback = ParseBool("FfmpegFallback", defaultValue: true),
             RecordingDelayMs = int.TryParse(C("Timings:RecordingDelayMs") ?? C("RecordingDelayMs"), out var rd) ? rd : 3000,
@@ -114,14 +116,25 @@ static class SettingsLoader
         Console.WriteLine($"   CustomScript     : {s.CustomScriptPath ?? "(none)"}");
     }
     private static string? DetectDefaultSshKey()
-{
-    var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    string[] candidates = ["id_ed25519", "id_rsa", "id_ecdsa"];
-    foreach (var name in candidates)
     {
-        var path = Path.Combine(home, ".ssh", name);
-        if (File.Exists(path)) return path;
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string[] candidates = ["id_ed25519", "id_rsa", "id_ecdsa"];
+        foreach (var name in candidates)
+        {
+            var path = Path.Combine(home, ".ssh", name);
+            if (File.Exists(path)) return path;
+        }
+        return null;
     }
-    return null;
-}
+
+    /// <summary>
+    /// Extracts the branch segment from a full job path for backwards compatibility.
+    /// e.g., "ACERESTCore/ACEREST.UmbrellaChart/proto%2FVerify" -> "proto%2FVerify"
+    /// </summary>
+    private static string ExtractBranchFromJobPath(string jobPath)
+    {
+        if (string.IsNullOrWhiteSpace(jobPath)) return "";
+        var segments = jobPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return segments.Length > 0 ? segments[^1] : "";
+    }
 }

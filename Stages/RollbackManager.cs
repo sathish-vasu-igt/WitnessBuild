@@ -35,7 +35,8 @@ internal sealed class RollbackManager
         await StopRecordingAndClosePptAsync(presentation);
 
         // Step 2: Delete the Jenkins build
-        await DeleteJenkinsBuildAsync(buildNumber);
+        if (!_cfg.DeleteFailedBuilds)
+            await DeleteJenkinsBuildAsync(buildNumber);
 
         // Step 3: Clean up the remote Linux build folder
         await CleanRemoteLinuxFolderAsync();
@@ -117,6 +118,13 @@ internal sealed class RollbackManager
             return;
         }
 
+        if (!_cfg.DeleteFailedBuilds)
+        {
+            Console.WriteLine($"> [Rollback] DeleteFailedBuilds=false — keeping Jenkins build #{buildNumber} for analysis.");
+            Console.WriteLine($"   View build console: {new JenkinsClient(_cfg).JobBaseUrl}/{buildNumber}/console");
+            return;
+        }
+
         Console.WriteLine($"> [Rollback] Deleting Jenkins build #{buildNumber}...");
         try
         {
@@ -124,9 +132,22 @@ internal sealed class RollbackManager
             var deleted = await jenkins.DeleteBuildAsync(buildNumber);
 
             if (deleted)
+            {
                 Console.WriteLine($"   ✔ Jenkins build #{buildNumber} deleted.");
+                
+                // Set next build number to the same value so retry can reuse it
+                Console.WriteLine($"> [Rollback] Setting next build number to #{buildNumber} (reuse same number on retry)...");
+                var numberSet = await jenkins.SetNextBuildNumberAsync(buildNumber);
+                
+                if (numberSet)
+                    Console.WriteLine($"   ✔ Next build will be #{buildNumber} (same number, no gap in history).");
+                else
+                    Console.WriteLine($"   ⚠ Could not set next build number. Next build will be #{buildNumber + 1}.");
+            }
             else
+            {
                 Console.WriteLine($"   ⚠ Jenkins build #{buildNumber} could not be deleted (may require manual cleanup).");
+            }
         }
         catch (Exception ex)
         {

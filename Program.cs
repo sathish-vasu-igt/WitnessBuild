@@ -103,6 +103,18 @@ static class Program
 
             buildResult = await buildRunner.WaitForCompletionAsync(buildNumber, buildUrl, buildStart);
 
+            // ══════════════════════════════════════════════════════════════
+            // Validate Build Result — trigger rollback if build failed
+            // ══════════════════════════════════════════════════════════════
+            if (buildResult.HasValue && buildResult.Value.Result != "SUCCESS")
+            {
+                var buildStatus = buildResult.Value.Result;
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine($"\n✖ Jenkins build #{buildNumber} failed with status: {buildStatus}");
+                Console.ResetColor();
+                throw new InvalidOperationException($"Jenkins build failed: {buildStatus}");
+            }
+
             Console.WriteLine("> Navigating to build page...");
             await JenkinsBuildRunner.OpenBuildMainPageAsync(buildUrl);
 

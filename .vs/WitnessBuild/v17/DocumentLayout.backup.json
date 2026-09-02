@@ -1,0 +1,162 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|c:\\sathish\\acerest\\witnessbuuildautomation\\ui\\settingsform.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|solutionrelative:ui\\settingsform.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|c:\\sathish\\acerest\\witnessbuuildautomation\\jenkinsclient.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|solutionrelative:jenkinsclient.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|c:\\sathish\\acerest\\witnessbuuildautomation\\stages\\stage3_jenkinsbuildrunner.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|solutionrelative:stages\\stage3_jenkinsbuildrunner.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|c:\\sathish\\acerest\\witnessbuuildautomation\\settings.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|solutionrelative:settings.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|c:\\sathish\\acerest\\witnessbuuildautomation\\stages\\rollbackmanager.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|solutionrelative:stages\\rollbackmanager.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|c:\\sathish\\acerest\\witnessbuuildautomation\\appsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}",
+      "RelativeMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|solutionrelative:appsettings.json||{90A6B3A7-C1A3-4009-A288-E2FF89E96FA0}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 11,
+          "Children": [
+            {
+              "$type": "Bookmark",
+              "Name": "ST:131:0:{1fc202d4-d401-403c-9834-5b218574bb67}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{40ea2e6b-2121-4bb8-a43e-c83c04b51041}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{34e76e81-ee4a-11d0-ae2e-00a0c90fffc3}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{1c4feeaa-4718-4aa9-859d-94ce25d182ba}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:128:0:{1fc202d4-d401-403c-9834-5b218574bb67}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{e1b7d1f8-9b3c-49b1-8f4f-bfc63a88835d}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{d78612c7-9962-4b83-95d9-268046dad23a}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:3:0:{d212f56b-c48a-434c-a121-1c5d80b59b9f}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{004be353-6879-467c-9d1e-9ac23cdf6d49}"
+            },
+            {
+              "$type": "Bookmark",
+              "Name": "ST:0:0:{6324226f-61b6-4f28-92ee-18d4b5fe1e48}"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "Stage3_JenkinsBuildRunner.cs",
+              "DocumentMoniker": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\Stages\\Stage3_JenkinsBuildRunner.cs",
+              "RelativeDocumentMoniker": "Stages\\Stage3_JenkinsBuildRunner.cs",
+              "ToolTip": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\Stages\\Stage3_JenkinsBuildRunner.cs",
+              "RelativeToolTip": "Stages\\Stage3_JenkinsBuildRunner.cs",
+              "ViewState": "AgIAAB0AAAAAAAAAAADgvycAAAAIAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-09-01T02:22:09.375Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "SettingsForm.cs",
+              "DocumentMoniker": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\UI\\SettingsForm.cs",
+              "RelativeDocumentMoniker": "UI\\SettingsForm.cs",
+              "ToolTip": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\UI\\SettingsForm.cs",
+              "RelativeToolTip": "UI\\SettingsForm.cs",
+              "ViewState": "AgIAADQHAAAAAAAAAAArwDsHAAAjAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-09-01T02:48:24.554Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 4,
+              "Title": "RollbackManager.cs",
+              "DocumentMoniker": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\Stages\\RollbackManager.cs",
+              "RelativeDocumentMoniker": "Stages\\RollbackManager.cs",
+              "ToolTip": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\Stages\\RollbackManager.cs",
+              "RelativeToolTip": "Stages\\RollbackManager.cs",
+              "ViewState": "AgIAABwAAAAAAAAAAAAmwCQAAAArAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-09-01T02:08:49.057Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 5,
+              "Title": "appsettings.json",
+              "DocumentMoniker": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\appsettings.json",
+              "RelativeDocumentMoniker": "appsettings.json",
+              "ToolTip": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\appsettings.json",
+              "RelativeToolTip": "appsettings.json",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAYAAAAfAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
+              "WhenOpened": "2026-09-01T01:44:58.029Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "JenkinsClient.cs",
+              "DocumentMoniker": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\JenkinsClient.cs",
+              "RelativeDocumentMoniker": "JenkinsClient.cs",
+              "ToolTip": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\JenkinsClient.cs*",
+              "RelativeToolTip": "JenkinsClient.cs*",
+              "ViewState": "AgIAAFwCAAAAAAAAAAArwGACAAAMAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-08-31T23:19:14.117Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 3,
+              "Title": "Settings.cs",
+              "DocumentMoniker": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\Settings.cs",
+              "RelativeDocumentMoniker": "Settings.cs",
+              "ToolTip": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\Settings.cs",
+              "RelativeToolTip": "Settings.cs",
+              "ViewState": "AgIAAA4AAAAAAAAAAAA0wBUAAAA5AAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-08-31T22:36:31.922Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

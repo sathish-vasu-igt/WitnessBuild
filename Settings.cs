@@ -15,6 +15,11 @@ internal sealed class Settings
     public string JenkinsToken { get; init; } = default!;
     public string JobPath { get; init; } = default!;
     public int BuildTimeoutSeconds { get; init; } = 7200;
+    /// <summary>
+    /// Whether to delete failed Jenkins builds for rollback.
+    /// If false, failed builds are kept in Jenkins for analysis.
+    /// </summary>
+    public bool DeleteFailedBuilds { get; init; } = true;
 
     /// <summary>
     /// The base job path without the branch segment.

@@ -12,6 +12,9 @@ sealed class JenkinsClient : IDisposable
     private bool _disposed;
 
     public string JobBaseUrl { get; }
+    private string EffectiveJobBranch => !string.IsNullOrWhiteSpace(_cfg.JobBranch)
+        ? _cfg.JobBranch
+        : Settings.SplitJobPath(_cfg.JobPath).branch;
 
     public JenkinsClient(Settings cfg)
     {
@@ -26,16 +29,10 @@ sealed class JenkinsClient : IDisposable
     public static string BuildJobBaseUrl(string jenkinsUrl, string jobPath)
     {
         var segments = jobPath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        // Double-encode %2F → %252F so .NET's Uri class doesn't decode it to '/'.
-        // Jenkins branch names like "proto%2FDAL-verification" need %2F preserved in the URL path.
-        // Skip if already double-encoded (%252F).
-        var jobPart = string.Join("/", segments.Select(s =>
-        {
-            var encoded = s.Contains("%252F", StringComparison.OrdinalIgnoreCase)
-                ? s  // already double-encoded
-                : s.Replace("%2F", "%252F", StringComparison.OrdinalIgnoreCase);
-            return $"job/{encoded}";
-        }));
+        // Build Jenkins job URL path. Branch names with slashes come pre-encoded as %2F.
+        // Join with /job/ separator and return as plain string - do NOT pass to Uri constructor
+        // which would re-encode the %2F to %252F.
+        var jobPart = string.Join("/", segments.Select(s => $"job/{s}"));
         return $"{jenkinsUrl.TrimEnd('/')}/{jobPart}";
     }
 
@@ -44,6 +41,20 @@ sealed class JenkinsClient : IDisposable
     /// pipeline can reuse credentials without creating additional instances.
     /// </summary>
     public HttpClient Http => _http;
+
+    /// <summary>
+    /// Sends a GET request without re-encoding %2F in the URL.
+    /// Standard HttpClient.GetStringAsync creates a Uri internally, which
+    /// re-encodes %2F → %252F and breaks Jenkins branch URLs like proto%2FVerify-Witness.
+    /// </summary>
+    private async Task<string> GetStringRawAsync(string url)
+    {
+        var uri = new Uri(url, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+        var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        var response = await _http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync();
+    }
 
     /// <summary>
     /// Recursively fetches all job paths from Jenkins starting at <paramref name="parentPath"/>.
@@ -143,10 +154,10 @@ sealed class JenkinsClient : IDisposable
     /// </summary>
     public async Task<(int status, long queueId)> TriggerBuildAsync()
     {
-        // 1. Discover the job's parameter definitions (if any).
+        // 1. Discover service-version parameter names and resolve their values.
         // A parameterized job MUST be triggered via /buildWithParameters; calling /build
         // returns HTTP 400. A non-parameterized job MUST use /build; /buildWithParameters
-        // also 400's. So we query the job spec first and pick the right endpoint.
+        // also 400's. Jenkins supplies defaults for parameters omitted from this request.
         var parameters = await GetParameterDefaultsAsync();
 
         // 2. If the job has a SCRIPT parameter, try to populate it from the last
@@ -156,7 +167,7 @@ sealed class JenkinsClient : IDisposable
             try
             {
                 var artifactsUrl = $"{JobBaseUrl}/lastSuccessfulBuild/api/json?tree=artifacts[relativePath]";
-                var artifactsJson = await _http.GetStringAsync(artifactsUrl);
+                var artifactsJson = await GetStringRawAsync(artifactsUrl);
                 using var artifactsDoc = JsonDocument.Parse(artifactsJson);
 
                 if (artifactsDoc.RootElement.TryGetProperty("artifacts", out var artifacts))
@@ -186,20 +197,45 @@ sealed class JenkinsClient : IDisposable
 
         if (parameters.Count > 0)
         {
-            request = new HttpRequestMessage(HttpMethod.Post, $"{JobBaseUrl}/buildWithParameters");
+            EnsureServiceBuildParametersAreResolved(parameters);
+
+            // Build URL as string to avoid Uri class re-encoding %2F
+            var buildUrl = $"{JobBaseUrl}/buildWithParameters";
+            var buildUri = new Uri(buildUrl, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+            request = new HttpRequestMessage(HttpMethod.Post, buildUri);
             request.Content = new FormUrlEncodedContent(parameters);
-            Console.WriteLine($"[info] Triggering parameterized build with {parameters.Count} param(s): {string.Join(", ", parameters.Keys)}");
+            Console.WriteLine($"[info] Triggering parameterized build with {parameters.Count} param(s):");
+            foreach (var kvp in parameters.OrderBy(k => k.Key))
+            {
+                var displayValue = kvp.Value.Length > 50 ? kvp.Value.Substring(0, 50) + "..." : kvp.Value;
+                Console.WriteLine($"[info]   {kvp.Key} = {displayValue}");
+            }
         }
         else
         {
-            request = new HttpRequestMessage(HttpMethod.Post, $"{JobBaseUrl}/build");
-            Console.WriteLine("[info] Triggering build (no parameters).");
+            var buildUrl = $"{JobBaseUrl}/build";
+            var buildUri = new Uri(buildUrl, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+            request = new HttpRequestMessage(HttpMethod.Post, buildUri);
+            // For non-parameterized builds, send empty form body to avoid "Nothing is submitted"
+            request.Content = new FormUrlEncodedContent(new Dictionary<string, string>());
+            Console.WriteLine("[info] Triggering non-parameterized build.");
         }
 
-        if (crumb is not null)
-            request.Headers.Add(crumb.Value.field, crumb.Value.value);
+        Console.WriteLine($"[info] POST {request.RequestUri}");
 
-        var resp = await _http.SendAsync(request);
+        if (crumb is not null)
+        {
+            request.Headers.Add(crumb.Value.field, crumb.Value.value);
+            Console.WriteLine($"[info] Added Jenkins crumb: {crumb.Value.field}");
+        }
+        else
+        {
+            Console.WriteLine("[warn] No Jenkins crumb found - build may fail if CSRF protection is enabled.");
+        }
+
+        var resp = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        Console.WriteLine($"[info] Jenkins response: {(int)resp.StatusCode} {resp.StatusCode}");
+        
         if (!resp.IsSuccessStatusCode)
         {
             var body = await resp.Content.ReadAsStringAsync();
@@ -208,8 +244,20 @@ sealed class JenkinsClient : IDisposable
                 $"URL: {request.RequestUri}. Body: {Truncate(body, 500)}");
         }
 
-        var location = resp.Headers.Location?.ToString()
-            ?? throw new InvalidOperationException("Jenkins did not return a queue Location header.");
+        // Jenkins returns Location in response header (201 Created) or as a redirect (302/303)
+        var location = resp.Headers.Location?.ToString();
+        
+        if (string.IsNullOrEmpty(location))
+        {
+            // Check for redirect responses that might have Location elsewhere
+            var body = await resp.Content.ReadAsStringAsync();
+            Console.WriteLine($"[debug] Response headers: {string.Join(", ", resp.Headers.Select(h => $"{h.Key}={string.Join(";", h.Value)}"))}");
+            Console.WriteLine($"[debug] Response body (first 500 chars): {Truncate(body, 500)}");
+            throw new InvalidOperationException(
+                $"Jenkins did not return a queue Location header. " +
+                $"Status: {resp.StatusCode}. This usually means the job parameters are incorrect or CSRF protection blocked the request. " +
+                $"Check Jenkins job configuration and ensure the crumb is valid.");
+        }
 
         var queueId = long.Parse(location.TrimEnd('/').Split('/').Last());
         return ((int)resp.StatusCode, queueId);
@@ -252,7 +300,7 @@ sealed class JenkinsClient : IDisposable
 
         while (DateTimeOffset.UtcNow < deadline)
         {
-            var json = await _http.GetStringAsync(buildApiUrl);
+            var json = await GetStringRawAsync(buildApiUrl);
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
 
@@ -282,7 +330,8 @@ sealed class JenkinsClient : IDisposable
 
         while (more)
         {
-            var req = new HttpRequestMessage(HttpMethod.Get, $"{logUrl}?start={start}");
+            var reqUri = new Uri($"{logUrl}?start={start}", new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+            var req = new HttpRequestMessage(HttpMethod.Get, reqUri);
             var resp = await _http.SendAsync(req);
 
             var text = await resp.Content.ReadAsStringAsync();
@@ -322,7 +371,7 @@ sealed class JenkinsClient : IDisposable
     {
         Directory.CreateDirectory(targetDir);
         var apiUrl = $"{JobBaseUrl}/{buildNumber}/api/json?tree=artifacts[relativePath]";
-        var json = await _http.GetStringAsync(apiUrl);
+        var json = await GetStringRawAsync(apiUrl);
         using var doc = JsonDocument.Parse(json);
 
         if (!doc.RootElement.TryGetProperty("artifacts", out var artifacts))
@@ -340,7 +389,11 @@ sealed class JenkinsClient : IDisposable
             if (!string.IsNullOrEmpty(destDir))
                 Directory.CreateDirectory(destDir);
 
-            await using var stream = await _http.GetStreamAsync(downloadUrl);
+            var dlUri = new Uri(downloadUrl, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+            var dlReq = new HttpRequestMessage(HttpMethod.Get, dlUri);
+            var dlResp = await _http.SendAsync(dlReq);
+            dlResp.EnsureSuccessStatusCode();
+            await using var stream = await dlResp.Content.ReadAsStreamAsync();
             await using var fs = File.Create(destPath);
             await stream.CopyToAsync(fs);
         }
@@ -350,7 +403,8 @@ sealed class JenkinsClient : IDisposable
     {
         try
         {
-            var request = new HttpRequestMessage(HttpMethod.Get, $"{JobBaseUrl}/api/json");
+            var verifyUri = new Uri($"{JobBaseUrl}/api/json", new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+            var request = new HttpRequestMessage(HttpMethod.Get, verifyUri);
             var response = await _http.SendAsync(request);
             return (response.IsSuccessStatusCode, response.StatusCode);
         }
@@ -367,7 +421,8 @@ sealed class JenkinsClient : IDisposable
             var stopUrl = $"{JobBaseUrl}/{buildNumber}/stop";
             var crumb = await GetCrumbAsync();
 
-            var request = new HttpRequestMessage(HttpMethod.Post, stopUrl);
+            var stopUri = new Uri(stopUrl, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+            var request = new HttpRequestMessage(HttpMethod.Post, stopUri);
             if (crumb is not null)
                 request.Headers.Add(crumb.Value.field, crumb.Value.value);
 
@@ -389,10 +444,14 @@ sealed class JenkinsClient : IDisposable
     {
         try
         {
+            if (!_cfg.DeleteFailedBuilds)
+            {
+                return (false, false);
+            }
             var apiUrl = $"{JobBaseUrl}/{buildNumber}/api/json?tree=building";
             try
             {
-                var json = await _http.GetStringAsync(apiUrl);
+                var json = await GetStringRawAsync(apiUrl);
                 using var doc = JsonDocument.Parse(json);
                 if (doc.RootElement.GetProperty("building").GetBoolean())
                 {
@@ -409,7 +468,8 @@ sealed class JenkinsClient : IDisposable
             var deleteUrl = $"{JobBaseUrl}/{buildNumber}/doDelete";
             var crumb = await GetCrumbAsync();
 
-            var request = new HttpRequestMessage(HttpMethod.Post, deleteUrl);
+            var deleteUri = new Uri(deleteUrl, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+            var request = new HttpRequestMessage(HttpMethod.Post, deleteUri);
             if (crumb is not null)
                 request.Headers.Add(crumb.Value.field, crumb.Value.value);
 
@@ -428,7 +488,8 @@ sealed class JenkinsClient : IDisposable
             {
                 var nextBuildUrl = $"{JobBaseUrl}/nextbuildnumber/submit?nextBuildNumber={buildNumber}";
                 var crumb1 = await GetCrumbAsync();
-                var req1 = new HttpRequestMessage(HttpMethod.Post, nextBuildUrl);
+                var nbu1 = new Uri(nextBuildUrl, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+                var req1 = new HttpRequestMessage(HttpMethod.Post, nbu1);
                 if (crumb1 is not null)
                     req1.Headers.Add(crumb1.Value.field, crumb1.Value.value);
                 var resp1 = await _http.SendAsync(req1);
@@ -447,7 +508,8 @@ sealed class JenkinsClient : IDisposable
                 {
                     var nextBuildUrl = $"{JobBaseUrl}/nextbuildnumber/submit";
                     var crumb2 = await GetCrumbAsync();
-                    var req2 = new HttpRequestMessage(HttpMethod.Post, nextBuildUrl)
+                    var nbu2 = new Uri(nextBuildUrl, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+                    var req2 = new HttpRequestMessage(HttpMethod.Post, nbu2)
                     {
                         Content = new FormUrlEncodedContent(new[]
                         {
@@ -542,16 +604,47 @@ sealed class JenkinsClient : IDisposable
         var defaults = new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
-            var url = $"{JobBaseUrl}/api/json?tree=property[parameterDefinitions[name,defaultParameterValue[value]]],actions[parameterDefinitions[name,defaultParameterValue[value]]]";
-            var json = await _http.GetStringAsync(url);
+            var url = $"{JobBaseUrl}/api/json?tree=property[parameterDefinitions[name]],actions[parameterDefinitions[name]]";
+            Console.WriteLine($"[debug] Fetching parameter names from: {url}");
+            
+            var json = await GetStringRawAsync(url);
+            Console.WriteLine($"[debug] Parameter API response length: {json.Length} chars");
+            
             using var doc = JsonDocument.Parse(json);
             CollectParameters(doc.RootElement, "property", defaults);
             CollectParameters(doc.RootElement, "actions", defaults);
+            
+            Console.WriteLine($"[debug] Found {defaults.Count} parameter(s) in job definition");
+            if (defaults.Count == 0)
+            {
+                Console.WriteLine($"[warn] Job appears to have NO parameters. Response JSON: {(json.Length > 1000 ? json.Substring(0, 1000) + "..." : json)}");
+            }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[warn] Could not fetch parameter definitions: {ex.Message}");
+            Console.WriteLine($"[error] Could not fetch parameter definitions: {ex.Message}");
+            Console.WriteLine($"[error] Stack trace: {ex.StackTrace}");
         }
+
+        var jobBranch = EffectiveJobBranch;
+        if (!string.IsNullOrEmpty(jobBranch))
+        {
+            if (defaults.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    "Build was not submitted because Jenkins returned no parameter definitions. " +
+                    "Service version defaults must not be used.");
+            }
+
+            Console.WriteLine($"[debug] JobBranch detected: {jobBranch}");
+            await ResolveServiceBuildParametersAsync(defaults);
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                "Build was not submitted because the selected Jenkins branch is not present in JobPath.");
+        }
+
         return defaults;
     }
 
@@ -568,16 +661,239 @@ sealed class JenkinsClient : IDisposable
                 if (!def.TryGetProperty("name", out var nameEl)) continue;
                 var name = nameEl.GetString();
                 if (string.IsNullOrEmpty(name) || sink.ContainsKey(name)) continue;
-                string value = "";
-                if (def.TryGetProperty("defaultParameterValue", out var dv) &&
-                    dv.ValueKind == JsonValueKind.Object &&
-                    dv.TryGetProperty("value", out var v) &&
-                    v.ValueKind != JsonValueKind.Null)
-                {
-                    value = v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "") : v.ToString();
-                }
-                sink[name] = value;
+
+                if (IsServiceVersionParameter(name))
+                    sink[name] = "";
             }
+        }
+    }
+
+    private void EnsureServiceBuildParametersAreResolved(Dictionary<string, string> parameters)
+    {
+        var jobBranch = EffectiveJobBranch;
+        if (string.IsNullOrWhiteSpace(jobBranch))
+        {
+            throw new InvalidOperationException(
+                "Build was not submitted because no Jenkins branch was selected. " +
+                "Service version parameters cannot be resolved safely.");
+        }
+
+        var serviceBranch = DetermineServiceBranch(jobBranch);
+        var requiredPrefix = serviceBranch == "main"
+            ? "1.0.0+"
+            : "1.0.0-dev+";
+        var invalidParameters = parameters
+            .Where(parameter => IsServiceVersionParameter(parameter.Key))
+            .Select(parameter => (name: parameter.Key, value: parameter.Value,
+                valid: parameter.Value.StartsWith(requiredPrefix, StringComparison.OrdinalIgnoreCase)))
+            .Where(parameter => !parameter.valid)
+            .Select(parameter => $"{parameter.name}={parameter.value}");
+
+        if (invalidParameters.Any())
+        {
+            throw new InvalidOperationException(
+                $"Build was not submitted. Service versions must be latest successful '{serviceBranch}' builds " +
+                $"with prefix '{requiredPrefix}'. Invalid values: {string.Join(", ", invalidParameters)}.");
+        }
+    }
+
+    /// <summary>
+    /// Resolves requested service build parameters based on Umbrella Chart branch selection.
+    /// - main → use main service builds
+    /// - develop → use develop service builds
+    /// - feature/proto → use develop service builds (stable baseline)
+    /// </summary>
+    private async Task ResolveServiceBuildParametersAsync(Dictionary<string, string> parameters)
+    {
+        // Determine which branch to use for service builds
+        var jobBranch = EffectiveJobBranch;
+        var branchDisplay = Uri.UnescapeDataString(jobBranch);
+        var serviceBranch = DetermineServiceBranch(jobBranch);
+        var serviceBranchDisplay = Uri.UnescapeDataString(serviceBranch);
+        var unresolvedServices = new List<string>();
+        var serviceParameters = parameters.Keys
+            .Where(IsServiceVersionParameter)
+            .ToArray();
+        var serviceJobs = await GetServiceJobsAsync();
+
+        if (serviceBranch != jobBranch)
+        {
+            Console.WriteLine($"[info] Umbrella Chart branch: {branchDisplay}");
+            Console.WriteLine($"[info] Service builds from: {serviceBranchDisplay} (stable baseline for feature branches)");
+        }
+        else
+        {
+            Console.WriteLine($"[info] Resolving service builds from branch: {serviceBranchDisplay}");
+        }
+
+        // Debug: Show all parameter keys
+        Console.WriteLine($"[debug] Available parameters: {string.Join(", ", parameters.Keys)}");
+
+        foreach (var parameterName in serviceParameters)
+        {
+            var serviceKey = parameterName[..^"_version".Length];
+            if (!serviceJobs.TryGetValue(NormalizeServiceName(serviceKey), out var svcName))
+            {
+                unresolvedServices.Add($"{parameterName} (no matching job under ACERESTCore)");
+                continue;
+            }
+
+            Console.WriteLine($"[debug]   {svcName}: Resolving parameter '{parameterName}'.");
+
+            try
+            {
+                var resolved = await ResolveLatestBuildForServiceAsync(svcName, serviceBranch);
+
+                if (resolved is not null)
+                {
+                    var (buildNum, resolvedBranch) = resolved.Value;
+                    // Format semantic version based on branch:
+                    // - main: 1.0.0+<buildNumber>
+                    // - develop: 1.0.0-dev+<buildNumber>
+                    var version = resolvedBranch == "main" 
+                        ? $"1.0.0+{buildNum}" 
+                        : $"1.0.0-dev+{buildNum}";
+                    parameters[parameterName] = version;
+                    Console.WriteLine($"[info]   {svcName}: {version} from '{resolvedBranch}'.");
+                }
+                else
+                {
+                    unresolvedServices.Add($"{svcName} (no successful {serviceBranch} build)");
+                }
+            }
+            catch (Exception ex)
+            {
+                unresolvedServices.Add($"{svcName} ({ex.Message})");
+            }
+        }
+
+        if (unresolvedServices.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"Build was not submitted. The following service versions could not be resolved from '{serviceBranch}': " +
+                string.Join(", ", unresolvedServices) + ". Jenkins default values were not used.");
+        }
+    }
+
+    private async Task<Dictionary<string, string>> GetServiceJobsAsync()
+    {
+        var url = BuildJobBaseUrl(_cfg.JenkinsUrl, "ACERESTCore") + "/api/json?tree=jobs[name]";
+        var json = await GetStringRawAsync(url);
+        using var doc = JsonDocument.Parse(json);
+        var jobs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        if (doc.RootElement.TryGetProperty("jobs", out var jobElements))
+        {
+            foreach (var job in jobElements.EnumerateArray())
+            {
+                var name = job.GetProperty("name").GetString();
+                if (!string.IsNullOrWhiteSpace(name))
+                    jobs[NormalizeServiceName(name)] = name;
+            }
+        }
+
+        return jobs;
+    }
+
+    private static bool IsServiceVersionParameter(string name) =>
+        name.EndsWith("_version", StringComparison.OrdinalIgnoreCase);
+
+    private static string NormalizeServiceName(string name) =>
+        string.Concat(name.Where(char.IsLetterOrDigit)).ToLowerInvariant();
+
+    private async Task<(int buildNumber, string branch)?> ResolveLatestBuildForServiceAsync(string svcName, string branch)
+    {
+        try
+        {
+            // Service jobs are directly under ACERESTCore (e.g., "ACERESTCore/PlayerOpsSvc/develop").
+            var serviceJobPath = $"ACERESTCore/{svcName}/{branch}";
+            var serviceJobUrl = BuildJobBaseUrl(_cfg.JenkinsUrl, serviceJobPath);
+            var apiUrl = $"{serviceJobUrl}/lastSuccessfulBuild/api/json?tree=number,url";
+
+            Console.WriteLine($"[debug]   {svcName}: Querying {apiUrl}");
+            var json = await GetStringRawAsync(apiUrl);
+            using var doc = JsonDocument.Parse(json);
+
+            if (doc.RootElement.TryGetProperty("number", out var numEl))
+            {
+                return (numEl.GetInt32(), branch);
+            }
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            Console.WriteLine($"[debug]   {svcName}: Branch '{branch}' not found or no successful build yet.");
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Determines which service branch to use for build resolution.
+    /// - main → main
+    /// - develop/dev → develop
+    /// - feature/proto/anything else → develop (stable baseline)
+    /// </summary>
+    private static string DetermineServiceBranch(string umbrellaChartBranch)
+    {
+        var normalized = umbrellaChartBranch.ToLowerInvariant();
+        
+        Console.WriteLine($"[debug] DetermineServiceBranch: input='{umbrellaChartBranch}', normalized='{normalized}'");
+        
+        // Exact match for main
+        if (normalized == "main")
+        {
+            Console.WriteLine("[debug] DetermineServiceBranch: matched 'main'");
+            return "main";
+        }
+        
+        // Exact match for develop or dev
+        if (normalized == "develop" || normalized == "dev")
+        {
+            Console.WriteLine("[debug] DetermineServiceBranch: matched 'develop'");
+            return "develop";
+        }
+        
+        // Everything else (feature, proto, hotfix, etc.) → use develop
+        Console.WriteLine("[debug] DetermineServiceBranch: defaulting to 'develop' (feature/proto branch)");
+        return "develop";
+    }
+
+    /// <summary>
+    /// Sets the next build number for the job. This is useful after deleting a failed build
+    /// to reuse the same build number on retry, avoiding gaps in build history.
+    /// </summary>
+    public async Task<bool> SetNextBuildNumberAsync(int nextBuildNumber)
+    {
+        if (nextBuildNumber <= 0)
+            return false;
+
+        var setNumberUrl = $"{JobBaseUrl}/nextbuildnumber/submit";
+        try
+        {
+            var crumb = await GetCrumbAsync();
+            var snUri = new Uri(setNumberUrl, new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true });
+            var request = new HttpRequestMessage(HttpMethod.Post, snUri)
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    { "nextBuildNumber", nextBuildNumber.ToString() }
+                })
+            };
+            
+            if (crumb is not null)
+                request.Headers.Add(crumb.Value.field, crumb.Value.value);
+
+            var response = await _http.SendAsync(request);
+            if (response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.Found)
+            {
+                Console.WriteLine($"   ✔ Next build number set to #{nextBuildNumber}");
+                return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
         }
     }
 

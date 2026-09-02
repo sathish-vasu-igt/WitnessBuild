@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Sathish\\WitnessBuild\\Witnessbuild_Preparation scripts\\WitnessBuild_27042026\\WitnessBuild_PPT_NoNuGet_AfterLinux\\WitnessBuild.csproj": {}
+    "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\WitnessBuild.csproj": {}
   },
   "projects": {
-    "C:\\Sathish\\WitnessBuild\\Witnessbuild_Preparation scripts\\WitnessBuild_27042026\\WitnessBuild_PPT_NoNuGet_AfterLinux\\WitnessBuild.csproj": {
+    "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\WitnessBuild.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Sathish\\WitnessBuild\\Witnessbuild_Preparation scripts\\WitnessBuild_27042026\\WitnessBuild_PPT_NoNuGet_AfterLinux\\WitnessBuild.csproj",
+        "projectUniqueName": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\WitnessBuild.csproj",
         "projectName": "WitnessBuild",
-        "projectPath": "C:\\Sathish\\WitnessBuild\\Witnessbuild_Preparation scripts\\WitnessBuild_27042026\\WitnessBuild_PPT_NoNuGet_AfterLinux\\WitnessBuild.csproj",
+        "projectPath": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\WitnessBuild.csproj",
         "packagesPath": "C:\\Users\\c-vasus\\.nuget\\packages\\",
-        "outputPath": "C:\\Sathish\\WitnessBuild\\Witnessbuild_Preparation scripts\\WitnessBuild_27042026\\WitnessBuild_PPT_NoNuGet_AfterLinux\\obj\\",
+        "outputPath": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"

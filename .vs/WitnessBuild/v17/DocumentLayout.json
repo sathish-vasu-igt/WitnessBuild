@@ -34,7 +34,7 @@
       "DocumentGroups": [
         {
           "DockedWidth": 200,
-          "SelectedChildIndex": 14,
+          "SelectedChildIndex": 13,
           "Children": [
             {
               "$type": "Bookmark",
@@ -67,10 +67,6 @@
             {
               "$type": "Bookmark",
               "Name": "ST:3:0:{d212f56b-c48a-434c-a121-1c5d80b59b9f}"
-            },
-            {
-              "$type": "Bookmark",
-              "Name": "ST:0:0:{004be353-6879-467c-9d1e-9ac23cdf6d49}"
             },
             {
               "$type": "Bookmark",
@@ -112,8 +108,7 @@
               "RelativeToolTip": "Stages\\RollbackManager.cs",
               "ViewState": "AgIAABwAAAAAAAAAAAAmwCQAAAArAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-09-01T02:08:49.057Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-09-01T02:08:49.057Z"
             },
             {
               "$type": "Document",
@@ -125,8 +120,7 @@
               "RelativeToolTip": "appsettings.json",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAYAAAAfAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
-              "WhenOpened": "2026-09-01T01:44:58.029Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-09-01T01:44:58.029Z"
             },
             {
               "$type": "Document",
@@ -136,7 +130,7 @@
               "RelativeDocumentMoniker": "JenkinsClient.cs",
               "ToolTip": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\JenkinsClient.cs",
               "RelativeToolTip": "JenkinsClient.cs",
-              "ViewState": "AgIAAGACAAAAAAAAAAASwGgCAAAMAAAAAAAAAA==",
+              "ViewState": "AgIAAGECAAAAAAAAAAAYwG0CAAAJAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-08-31T23:19:14.117Z",
               "EditorCaption": ""
@@ -151,8 +145,7 @@
               "RelativeToolTip": "Settings.cs",
               "ViewState": "AgIAAA4AAAAAAAAAAAA0wBUAAAA5AAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-08-31T22:36:31.922Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-08-31T22:36:31.922Z"
             }
           ]
         }

@@ -3,12 +3,12 @@
   "WorkspaceRootPath": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\",
   "Documents": [
     {
-      "AbsoluteMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|c:\\sathish\\acerest\\witnessbuuildautomation\\ui\\settingsform.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
-      "RelativeMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|solutionrelative:ui\\settingsform.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
-    },
-    {
       "AbsoluteMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|c:\\sathish\\acerest\\witnessbuuildautomation\\jenkinsclient.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
       "RelativeMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|solutionrelative:jenkinsclient.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|c:\\sathish\\acerest\\witnessbuuildautomation\\ui\\settingsform.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|solutionrelative:ui\\settingsform.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
     },
     {
       "AbsoluteMoniker": "D:0:0:{D4D29ED6-97A2-AFE8-A388-61369BAC8E84}|WitnessBuild.csproj|c:\\sathish\\acerest\\witnessbuuildautomation\\stages\\stage3_jenkinsbuildrunner.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
@@ -34,7 +34,7 @@
       "DocumentGroups": [
         {
           "DockedWidth": 200,
-          "SelectedChildIndex": 11,
+          "SelectedChildIndex": 13,
           "Children": [
             {
               "$type": "Bookmark",
@@ -70,10 +70,6 @@
             },
             {
               "$type": "Bookmark",
-              "Name": "ST:0:0:{004be353-6879-467c-9d1e-9ac23cdf6d49}"
-            },
-            {
-              "$type": "Bookmark",
               "Name": "ST:0:0:{6324226f-61b6-4f28-92ee-18d4b5fe1e48}"
             },
             {
@@ -86,12 +82,11 @@
               "RelativeToolTip": "Stages\\Stage3_JenkinsBuildRunner.cs",
               "ViewState": "AgIAAB0AAAAAAAAAAADgvycAAAAIAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-09-01T02:22:09.375Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-09-01T02:22:09.375Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 0,
+              "DocumentIndex": 1,
               "Title": "SettingsForm.cs",
               "DocumentMoniker": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\UI\\SettingsForm.cs",
               "RelativeDocumentMoniker": "UI\\SettingsForm.cs",
@@ -99,8 +94,7 @@
               "RelativeToolTip": "UI\\SettingsForm.cs",
               "ViewState": "AgIAADQHAAAAAAAAAAArwDsHAAAjAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-09-01T02:48:24.554Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-09-01T02:48:24.554Z"
             },
             {
               "$type": "Document",
@@ -112,8 +106,7 @@
               "RelativeToolTip": "Stages\\RollbackManager.cs",
               "ViewState": "AgIAABwAAAAAAAAAAAAmwCQAAAArAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-09-01T02:08:49.057Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-09-01T02:08:49.057Z"
             },
             {
               "$type": "Document",
@@ -125,18 +118,17 @@
               "RelativeToolTip": "appsettings.json",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAYAAAAfAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.001642|",
-              "WhenOpened": "2026-09-01T01:44:58.029Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-09-01T01:44:58.029Z"
             },
             {
               "$type": "Document",
-              "DocumentIndex": 1,
+              "DocumentIndex": 0,
               "Title": "JenkinsClient.cs",
               "DocumentMoniker": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\JenkinsClient.cs",
               "RelativeDocumentMoniker": "JenkinsClient.cs",
-              "ToolTip": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\JenkinsClient.cs*",
-              "RelativeToolTip": "JenkinsClient.cs*",
-              "ViewState": "AgIAAFwCAAAAAAAAAAArwGACAAAMAAAAAAAAAA==",
+              "ToolTip": "C:\\Sathish\\ACEREST\\WitnessBuuildAutomation\\JenkinsClient.cs",
+              "RelativeToolTip": "JenkinsClient.cs",
+              "ViewState": "AgIAAGACAAAAAAAAAAASwG0CAAAJAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
               "WhenOpened": "2026-08-31T23:19:14.117Z",
               "EditorCaption": ""
@@ -151,8 +143,7 @@
               "RelativeToolTip": "Settings.cs",
               "ViewState": "AgIAAA4AAAAAAAAAAAA0wBUAAAA5AAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
-              "WhenOpened": "2026-08-31T22:36:31.922Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-08-31T22:36:31.922Z"
             }
           ]
         }

@@ -435,6 +435,8 @@ WitnessBuild includes a lightweight AI layer (`AiService.cs`) using raw `HttpCli
 | **Recovery Advisor** | Any pipeline stage fails | Step-by-step recovery actions |
 | **Witness Script Generator** | Service discovery finds 0 services | Generates complete witness bash script |
 
+**Smart Fallback (not a separate agent):** `FindPushFolderAsync` lets the LLM locate the correct push folder from a raw `ls -R` remote listing when both regex and script parsing fail — keeping discovery automatic on any repo layout.
+
 **Key Design Principle:** AI is **best-effort and advisory**. If AI fails or is disabled, the pipeline continues via regex/SSH fallback. The core 5-stage pipeline remains fully deterministic.
 
 **Built-In User Experience:**

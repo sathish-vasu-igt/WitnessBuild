@@ -355,6 +355,8 @@ Fourth, the **Recovery Advisor**. If any pipeline stage fails, the AI suggests s
 
 Fifth, the **Witness Script Generator**. If service discovery finds zero services — maybe the folder structure is unexpected — the AI generates a complete witness bash script from the remote directory listing.
 
+And there's a **smart touch** layered on top of these five: when even the Script Parser can't pin down the push folder, the AI falls back to reading a raw `ls -R` directory listing and locating the push folder directly — so discovery stays automatic on any repo layout. It's a best-effort helper, not a separate agent.
+
 The critical design principle: **AI is best-effort and advisory**. If the AI provider is down, if the API key is missing, if the model returns garbage — the pipeline continues. Regex and SSH fallbacks always work. The core 5-stage pipeline stays **fully deterministic**.
 
 To configure it, there's a new **Tab 5 — AI Agent** in the settings UI. Select your provider, paste your API key, click Test AI, and you're done. For GitHub Copilot, you just need a classic GitHub PAT with zero scopes — it's free.

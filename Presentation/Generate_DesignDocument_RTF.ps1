@@ -201,7 +201,8 @@ Bullets @(
     'ScriptBuilder.GenerateDiscoveredScript() emits flat, explicit per-service commands (no loops, no functions).',
     'PaPush lines are emitted as comments: they have already executed and must not re-run.',
     'Each artifact gets its own witness file: Scripts/witness_<artifactName>.sh.',
-    'Generated scripts are tracked in witness_scripts.json with SHA-256 (WitnessScriptTracker.cs).'
+    'Generated scripts are tracked in witness_scripts.json with SHA-256 (WitnessScriptTracker.cs).',
+    'Smart fallback: when regex and script parsing cannot resolve the push folder, AiService.FindPushFolderAsync() infers it from a raw ls -R remote listing (best-effort; falls back to manual SSH expansion).'
 )
 
 H2 '5.5 Typewriter Display Effect'
@@ -228,7 +229,7 @@ Bullets @(
 )
 
 H2 '5.7 AI Agent (Optional)'
-P 'AiService.cs provides advisory-only LLM access. Six providers selectable from the AI Agent tab; zero new NuGet packages added. The agent never modifies files or executes commands.'
+P 'AiService.cs provides advisory-only LLM access. Six providers selectable from the AI Agent tab; zero new NuGet packages added. The agent never modifies files or executes commands. A smart push-folder fallback (FindPushFolderAsync) additionally lets the LLM locate the correct push folder from a raw ls -R remote listing when regex and script parsing fail; it is a best-effort helper, not a separate agent.'
 Tbl @('Provider','Auth','Notes') @(
     @('None',          'n/a',                'AI features disabled.'),
     @('Ollama',        'none (local)',       'Hits http://localhost:11434/api/chat.'),

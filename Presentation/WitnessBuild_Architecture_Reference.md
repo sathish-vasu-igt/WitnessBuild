@@ -263,6 +263,7 @@ Architectural notes specific to this layer:
 - AWS Bedrock SigV4 signing uses `System.Security.Cryptography` (built-in)
 - All AI methods return `null` on failure, so the deterministic 5-stage pipeline is unaffected
 - Local/air-gapped option: Ollama provider (`http://localhost:11434`)
+- **Smart push-folder fallback**: `FindPushFolderAsync` uses the LLM to locate the correct push folder from a raw `ls -R` remote listing when regex and script parsing fail — a best-effort helper within push-folder discovery, not a separate agent
 
 ## 7. Security Architecture
 

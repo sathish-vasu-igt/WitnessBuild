@@ -39,7 +39,7 @@
 - **Microsoft.Extensions.Configuration** for settings management
 
 ### Q7: Does WitnessBuild use any AI or machine learning models?
-**A:** **Yes** — WitnessBuild includes a fully integrated, optional AI layer (`AiService.cs`) supporting 6 providers (Ollama, OpenAI, Azure OpenAI, AWS Bedrock, GitHub Copilot, None) and 5 AI agents (Script Parser, Build Failure Diagnosis, Evidence Summarizer, Recovery Advisor, Witness Script Generator).
+**A:** **Yes** — WitnessBuild includes a fully integrated, optional AI layer (`AiService.cs`) supporting 6 providers (Ollama, OpenAI, Azure OpenAI, AWS Bedrock, GitHub Copilot, None) and 5 AI agents (Script Parser, Build Failure Diagnosis, Evidence Summarizer, Recovery Advisor, Witness Script Generator). A **smart push‑folder fallback** (`FindPushFolderAsync`) also lets the LLM locate the correct push folder from a raw `ls -R` remote listing when regex and script parsing fail — a best‑effort helper within push‑folder discovery, not a separate agent.
 
 AI is **best‑effort and advisory** — the core 5‑stage pipeline remains fully deterministic. If AI fails or is set to `None`, regex and SSH fallbacks always work.
 
@@ -351,6 +351,7 @@ This is configurable via the `HashExtensions` setting. You can add any file patt
 > Quick recap:
 > - **6 providers**: Ollama, OpenAI, Azure OpenAI, AWS Bedrock, GitHub Copilot, None
 > - **5 agents**: Script Parser, Build Failure Diagnosis, Evidence Summarizer, Recovery Advisor, Witness Script Generator
+> - **Smart push‑folder fallback**: `FindPushFolderAsync` finds the push folder from a raw `ls -R` listing when regex and script parsing fail (best‑effort helper, not a separate agent)
 > - **Best‑effort**: every AI call falls back to regex/SSH; the deterministic 5‑stage pipeline never depends on AI
 > - **Zero new NuGet packages** — raw `HttpClient` + `System.Security.Cryptography` (SigV4 for Bedrock)
 

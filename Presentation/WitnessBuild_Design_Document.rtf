@@ -186,6 +186,7 @@
 \pard\fi-360\li720\sa40\f0\fs22\bullet\tab PaPush lines are emitted as comments: they have already executed and must not re-run.\par 
 \pard\fi-360\li720\sa40\f0\fs22\bullet\tab Each artifact gets its own witness file: Scripts/witness_<artifactName>.sh.\par 
 \pard\fi-360\li720\sa40\f0\fs22\bullet\tab Generated scripts are tracked in witness_scripts.json with SHA-256 (WitnessScriptTracker.cs).\par 
+\pard\fi-360\li720\sa40\f0\fs22\bullet\tab Smart fallback: when regex and script parsing cannot resolve the push folder, AiService.FindPushFolderAsync() infers it from a raw ls -R remote listing (best-effort; falls back to manual SSH expansion).\par 
 \pard\sa80\f0\fs22 
 \pard\sa100\keepn\f0\fs28\b 5.5 Typewriter Display Effect\par\b0\fs22 
 \pard\sa80\f0\fs22 The runner wrapper prints each command character-by-character before executing it, so the screen recording shows the operator typing. Implementation uses bash:\par 
@@ -206,7 +207,7 @@
 \pard\fi-360\li720\sa40\f0\fs22\bullet\tab Witness script SHA-1 is verified against the remote copy (sha1sum) immediately after upload.\par 
 \pard\sa80\f0\fs22 
 \pard\sa100\keepn\f0\fs28\b 5.7 AI Agent (Optional)\par\b0\fs22 
-\pard\sa80\f0\fs22 AiService.cs provides advisory-only LLM access. Six providers selectable from the AI Agent tab; zero new NuGet packages added. The agent never modifies files or executes commands.\par 
+\pard\sa80\f0\fs22 AiService.cs provides advisory-only LLM access. Six providers selectable from the AI Agent tab; zero new NuGet packages added. The agent never modifies files or executes commands. A smart push-folder fallback (FindPushFolderAsync) additionally lets the LLM locate the correct push folder from a raw ls -R remote listing when regex and script parsing fail; it is a best-effort helper, not a separate agent.\par 
 \trowd\trgaph108\trleft0\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx3000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx6000\clbrdrt\brdrs\brdrw10\clbrdrl\brdrs\brdrw10\clbrdrb\brdrs\brdrw10\clbrdrr\brdrs\brdrw10\clcbpat15\cellx9000
 \pard\intbl\b\f0\fs20 Provider\b0\cell 
 \pard\intbl\b\f0\fs20 Auth\b0\cell 
@@ -441,5 +442,5 @@
 \row 
 \pard\sa120\f0\fs22 
 \pard\sa100\keepn\f0\fs28\b Document End\par\b0\fs22 
-\pard\sa80\f0\fs22 For canonical, always-up-to-date feature details refer to FEATURES.md in the repository root. This document is a snapshot generated on 2026-04-29 17:00.\par 
+\pard\sa80\f0\fs22 For canonical, always-up-to-date feature details refer to FEATURES.md in the repository root. This document is a snapshot generated on 2026-09-24 13:18.\par 
 }

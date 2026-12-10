@@ -204,6 +204,48 @@ internal sealed class PresentationManager : IDisposable
 
     // ── Add "Thank You" slide ──────────────────────────────────────────────
 
+    /// <summary>True when the PowerPoint presentation COM object is still open.</summary>
+    private bool IsPresentationAlive()
+    {
+        if (_pres == null) return false;
+        try { _ = _pres.Slides.Count; return true; }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Reopens the saved deck if the presentation was closed during the run
+    /// (e.g. PowerPoint was closed manually). Returns false if it cannot be reopened.
+    /// </summary>
+    public bool EnsurePresentationOpen()
+    {
+        if (IsPresentationAlive()) return true;
+
+        Console.WriteLine("[warn] PowerPoint presentation was closed during the run — reopening the saved deck...");
+        _pres = null;
+        try
+        {
+            if (!File.Exists(_cfg.PptPath))
+            {
+                Console.WriteLine($"[warn] Saved deck not found: {_cfg.PptPath}");
+                return false;
+            }
+
+            try { _ = _ppt?.Version; } catch { _ppt = null; }
+            _ppt ??= new PowerPoint.Application();
+            _ppt.Visible = Office.MsoTriState.msoTrue;
+            _pres = _ppt.Presentations.Open(_cfg.PptPath,
+                Office.MsoTriState.msoFalse, Office.MsoTriState.msoFalse, Office.MsoTriState.msoTrue);
+            Console.WriteLine($"> ✔ Presentation reopened: {_cfg.PptPath}");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[warn] Could not reopen presentation: {ex.Message}");
+            _pres = null;
+            return false;
+        }
+    }
+
     public void AddThankYouSlide(int buildNumber, string result, TimeSpan duration)
     {
         if (_pres == null || _ppt == null) return;
@@ -241,7 +283,8 @@ internal sealed class PresentationManager : IDisposable
         else if (_ppt != null)
         {
             Console.WriteLine("> Stopping PowerPoint Screen Recording...");
-            NativeMethods.FocusWindow(_ppt.HWND);
+            try { NativeMethods.FocusWindow(_ppt.HWND); }
+            catch (Exception ex) { Console.WriteLine($"[warn] Could not focus PowerPoint: {ex.Message}"); }
             await Task.Delay(500);
             InputSimulator.SendWinShift('Q');
             Console.WriteLine("> Waiting for PowerPoint to finalize the recording...");
@@ -252,28 +295,45 @@ internal sealed class PresentationManager : IDisposable
         NativeMethods.RestoreConsole();
         await Task.Delay(500);
 
-        if (_pres != null)
+        // A closed/crashed PowerPoint must not fail the run — the video is already on disk.
+        if (EnsurePresentationOpen() && _pres != null)
         {
-            _pres.Save();
-            await Task.Delay(2000);
-            _pres.Save();
-            Console.WriteLine($"> Presentation saved: {_cfg.PptPath}");
-
-            if (_usedPptRecording)
+            try
             {
+                _pres.Save();
                 await Task.Delay(2000);
-                Console.WriteLine("> Exporting PPT screen recording video to MediaDir...");
-                var exportedPath = Path.Combine(_cfg.MediaDir, $"recording_{_cfg.RunId}.mp4");
-                ExportPptRecordingToFile(_pres, exportedPath);
-            }
+                _pres.Save();
+                Console.WriteLine($"> Presentation saved: {_cfg.PptPath}");
 
-            _pres.Close();
+                if (_usedPptRecording)
+                {
+                    await Task.Delay(2000);
+                    Console.WriteLine("> Exporting PPT screen recording video to MediaDir...");
+                    var exportedPath = Path.Combine(_cfg.MediaDir, $"recording_{_cfg.RunId}.mp4");
+                    ExportPptRecordingToFile(_pres, exportedPath);
+                }
+
+                _pres.Close();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[warn] Could not save/close presentation: {ex.Message}");
+            }
         }
+        _pres = null;
 
         if (_ppt != null)
         {
-            _ppt.Quit();
-            Console.WriteLine("> PowerPoint closed.");
+            try
+            {
+                _ppt.Quit();
+                Console.WriteLine("> PowerPoint closed.");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[warn] Could not quit PowerPoint: {ex.Message}");
+            }
+            _ppt = null;
         }
 
         await Task.Delay(1000);
@@ -565,24 +625,22 @@ internal sealed class PresentationManager : IDisposable
     /// </summary>
     public async Task ClosePresentationAsync()
     {
-        try
+        if (_pres != null)
         {
-            if (_pres != null)
-            {
-                _pres.Close();
-                _pres = null;
-            }
-            if (_ppt != null)
+            try { _pres.Close(); }
+            catch (Exception ex) { Console.WriteLine($"[warn] Presentation already closed: {ex.Message}"); }
+            _pres = null;
+        }
+        if (_ppt != null)
+        {
+            try
             {
                 _ppt.Quit();
-                _ppt = null;
                 Console.WriteLine("> PowerPoint closed (no save on failure).");
             }
-            await Task.Delay(500);
+            catch (Exception ex) { Console.WriteLine($"[warn] Error closing PowerPoint: {ex.Message}"); }
+            _ppt = null;
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[warn] Error closing PowerPoint: {ex.Message}");
-        }
+        await Task.Delay(500);
     }
 }

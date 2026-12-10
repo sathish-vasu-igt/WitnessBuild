@@ -608,10 +608,14 @@ internal static partial class ScriptBuilder
         sb.AppendLine("ls");
         sb.AppendLine();
 
-        // Pick a service for the build log: prefer one whose name suggests a service
-        // and that has at least one bucket; otherwise the first service with buckets;
-        // otherwise just the first.
+        // Pick a folder for the build log: the BOM (bill of materials) package when the
+        // papush produces one; otherwise one whose name suggests a service and that has at
+        // least one bucket; otherwise the first service with buckets; otherwise the first.
         var buildLogService = services.FirstOrDefault(s =>
+            s.Buckets.Count > 0 &&
+            (s.ServiceFolder.Contains("BOM", StringComparison.OrdinalIgnoreCase) ||
+             s.VersionFolder.Contains("BOM", StringComparison.OrdinalIgnoreCase)))
+            ?? services.FirstOrDefault(s =>
             s.Buckets.Count > 0 &&
             s.ServiceFolder.Contains("Service", StringComparison.OrdinalIgnoreCase))
             ?? services.FirstOrDefault(s => s.Buckets.Count > 0)

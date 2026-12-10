@@ -40,6 +40,11 @@ static class SettingsLoader
             JenkinsToken = C("Jenkins:ApiToken", true) ?? "",
             JobPath = C("Jenkins:Job", true) ?? "",
             JobBranch = C("Jenkins:JobBranch") ?? ExtractBranchFromJobPath(C("Jenkins:Job", true) ?? ""),
+            ServiceBranch = C("Jenkins:ServiceBranch") ?? "",
+            ServiceOverrides = C("Jenkins:ServiceOverrides") ?? "",
+            JobParameters = config.GetSection("Jenkins:Parameters").GetChildren()
+                .Where(p => p.Value is not null)
+                .ToDictionary(p => p.Key, p => p.Value!, StringComparer.Ordinal),
             SysdevBase = C("SysdevDir") ?? Path.Combine(Environment.CurrentDirectory, "sysdev"),
             WitnessTitle = C("WitnessTitle") ?? $"Witness � {DateTime.Now:yyyy-MM-dd HH:mm}",
             BuildTimeoutSeconds = int.TryParse(C("Jenkins:BuildTimeoutSeconds"), out var t) ? t : 7200,

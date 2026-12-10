@@ -388,7 +388,7 @@ internal sealed class AiService : IDisposable
                - mkdir -p WitnessBuild
                - cd into Image/ (or *_Image/ or Iso Image/), ls, sha1sum each .tar.gz/.tgz/.iso file writing to ../WitnessBuild/<file>.sha1
                - cd into Src/ if it exists, ls, sha1sum each .tgz/.tar.gz file writing to ../WitnessBuild/<file>.sha1
-            3. If a Jenkins console URL is provided, download it as build.log into the first service's WitnessBuild/ and sha1sum it
+            3. If a Jenkins console URL is provided, download it as build.log into the BOM folder's WitnessBuild/ (or, when there is no BOM folder, the first service's WitnessBuild/) and sha1sum it
             4. At the end, cd into each WitnessBuild/ folder and cat every .sha1 file to display checksums
 
             Rules:

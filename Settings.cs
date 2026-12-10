@@ -33,6 +33,24 @@ internal sealed class Settings
     /// </summary>
     public string JobBranch { get; init; } = "";
 
+    /// <summary>
+    /// Branch whose latest successful service builds feed the Umbrella Chart
+    /// (e.g. "develop", "main", "release%2FACEREST_3.0"). Empty = auto from <see cref="JobBranch"/>.
+    /// </summary>
+    public string ServiceBranch { get; init; } = "";
+
+    /// <summary>
+    /// Per-service job/branch overrides for services whose Jenkins job name or branch
+    /// differs from the convention (format: "param=Job@branch", one per line). Empty = none.
+    /// </summary>
+    public string ServiceOverrides { get; init; } = "";
+
+    /// <summary>
+    /// Values chosen in the UI for the job's own Jenkins parameters (e.g. SkipAPITests=true).
+    /// Only parameters that exist on the selected job are sent; others keep Jenkins defaults.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> JobParameters { get; init; } = new Dictionary<string, string>();
+
     // ── Paths ──────────────────────────────────────────────────────────────
 
     public string SysdevBase { get; init; } = Path.Combine(Environment.CurrentDirectory, "sysdev");

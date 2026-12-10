@@ -133,16 +133,7 @@ internal sealed class RollbackManager
 
             if (deleted)
             {
-                Console.WriteLine($"   ✔ Jenkins build #{buildNumber} deleted.");
-                
-                // Set next build number to the same value so retry can reuse it
-                Console.WriteLine($"> [Rollback] Setting next build number to #{buildNumber} (reuse same number on retry)...");
-                var numberSet = await jenkins.SetNextBuildNumberAsync(buildNumber);
-                
-                if (numberSet)
-                    Console.WriteLine($"   ✔ Next build will be #{buildNumber} (same number, no gap in history).");
-                else
-                    Console.WriteLine($"   ⚠ Could not set next build number. Next build will be #{buildNumber + 1}.");
+                Console.WriteLine($"   ✔ Jenkins build #{buildNumber} deleted. The next run gets a new build number (numbers are not reused).");
             }
             else
             {

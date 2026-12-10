@@ -18,6 +18,12 @@ internal sealed class SettingsForm : Form
     private readonly TextBox _txtJenkinsUrl = new();
     private readonly TextBox _txtJenkinsUser = new() { UseSystemPasswordChar = true };
     private readonly TextBox _txtJenkinsToken = new() { UseSystemPasswordChar = true };
+    private readonly CheckBox _chkDeleteFailedBuilds = new()
+    {
+        Text = "Delete failed Jenkins builds (the console log is always saved to <Sysdev>\\failed-builds first)",
+        AutoSize = true,
+        Checked = true
+    };
     private readonly CheckBox _chkShowCredentials = new()
     {
         Text = "Show User ID && API Token",
@@ -72,6 +78,57 @@ internal sealed class SettingsForm : Form
         Font = new Font("Segoe UI", 8f),
         Padding = new Padding(0, 0, 0, 2)
     };
+
+    private const string AutoServiceBranch = "Auto (match Umbrella branch)";
+    private readonly ComboBox _cmbServiceBranch = new()
+    {
+        DropDownStyle = ComboBoxStyle.DropDown,
+        Font = new Font("Consolas", 9.5f),
+        Width = 300,
+        Margin = new Padding(0, 3, 3, 0)
+    };
+    private readonly Label _lblServiceBranchStatus = new()
+    {
+        AutoSize = true,
+        ForeColor = Color.Gray,
+        Font = new Font("Segoe UI", 8f),
+        Padding = new Padding(0, 0, 0, 2)
+    };
+    private readonly TextBox _txtServiceOverrides = new()
+    {
+        Multiline = true,
+        ScrollBars = ScrollBars.Vertical,
+        Font = new Font("Consolas", 9f),
+        Height = 42,
+        MinimumSize = new Size(0, 42)
+    };
+
+    // ── Job build parameters (loaded from the selected Jenkins job) ──
+    private readonly FlowLayoutPanel _pnlBuildParams = new()
+    {
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        FlowDirection = FlowDirection.LeftToRight,
+        WrapContents = true,
+        Dock = DockStyle.Fill,
+        Padding = new Padding(0, 2, 0, 2)
+    };
+    private readonly Button _btnLoadBuildParams = new()
+    {
+        Text = "🔄 Load",
+        Width = 80,
+        Height = 26
+    };
+    private readonly Label _lblBuildParamsStatus = new()
+    {
+        AutoSize = true,
+        ForeColor = Color.Gray,
+        Font = new Font("Segoe UI", 8f),
+        Padding = new Padding(0, 0, 0, 2)
+    };
+    private readonly ToolTip _buildParamsToolTip = new();
+    private Dictionary<string, string> _savedJobParameters = new(StringComparer.Ordinal);
+    private readonly List<(JenkinsClient.JobParameterDefinition def, Control control)> _buildParamControls = [];
 
     // ── Linux / SSH fields ──
     private readonly TextBox _txtLinuxHost = new();
@@ -392,6 +449,7 @@ internal sealed class SettingsForm : Form
         AddField(panelJenkins, "Witness Title:", _txtWitnessTitle, ref row);
         AddField(panelJenkins, "Sysdev Directory:", _txtSysdevDir, ref row);
         AddField(panelJenkins, "Build Timeout (s):", _txtBuildTimeout, ref row);
+        AddField(panelJenkins, "On build failure:", _chkDeleteFailedBuilds, ref row);
 
         // ── Repository section with separate filter ──
         AddSectionHeader(panelJenkins, "Repository", ref row);
@@ -436,16 +494,46 @@ internal sealed class SettingsForm : Form
         };
         branchPanel.Controls.Add(_cmbBranch);
         branchPanel.Controls.Add(_btnRefreshBranches);
+        branchPanel.Controls.Add(new Label { Text = "Service builds from:", AutoSize = true, Margin = new Padding(24, 6, 4, 0) });
+        branchPanel.Controls.Add(_cmbServiceBranch);
         AddField(panelJenkins, "Branch:", branchPanel, ref row);
         panelJenkins.SetColumnSpan(_lblBranchStatus, 2);
         panelJenkins.Controls.Add(_lblBranchStatus, 0, row++);
         _lblBranchStatus.Text = "Select a branch or click Refresh to fetch from Jenkins.";
 
         _btnRefreshBranches.Click += async (_, _) => await RefreshBranchesAsync();
-        _cmbBranch.SelectedIndexChanged += (_, _) => { UpdateJobPathFromBranch(); UpdatePptTitleFromRepo(); };
-        _cmbBranch.Leave += (_, _) => UpdatePptTitleFromRepo();
+        _cmbBranch.SelectedIndexChanged += (_, _) => { UpdateJobPathFromBranch(); UpdatePptTitleFromRepo(); UpdateServiceBranchHint(); };
+        _cmbBranch.Leave += (_, _) => { UpdatePptTitleFromRepo(); UpdateServiceBranchHint(); };
 
-        tabJenkins.Controls.Add(panelJenkins);
+        _cmbServiceBranch.Items.AddRange([AutoServiceBranch, "develop", "main"]);
+        _cmbServiceBranch.SelectedIndex = 0;
+        panelJenkins.SetColumnSpan(_lblServiceBranchStatus, 2);
+        panelJenkins.Controls.Add(_lblServiceBranchStatus, 0, row++);
+        _cmbServiceBranch.SelectedIndexChanged += (_, _) => UpdateServiceBranchHint();
+        _cmbServiceBranch.TextChanged += (_, _) => UpdateServiceBranchHint();
+        UpdateServiceBranchHint();
+
+        AddFieldWithHint(panelJenkins, "Service overrides:", _txtServiceOverrides,
+            "Optional, one per line: <param>=<Job>@<branch>, e.g. mysvc=Folder/OtherJob@release/1.2 (job without '/' = same folder as Repo; @branch optional).", ref row);
+
+        // ── Build parameters section (only what the selected job defines) ──
+        AddSectionHeader(panelJenkins, "Build Parameters", ref row);
+        AddField(panelJenkins, "Job parameters:", _pnlBuildParams, ref row);
+        _pnlBuildParams.Dock = DockStyle.None;
+        _pnlBuildParams.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
+        _pnlBuildParams.Controls.Add(_btnLoadBuildParams);
+        panelJenkins.SetColumnSpan(_lblBuildParamsStatus, 2);
+        panelJenkins.Controls.Add(_lblBuildParamsStatus, 0, row++);
+        _lblBuildParamsStatus.Text = "Select a branch (or click Load) to show this job's options, e.g. SkipAPITests. Unchanged options keep the Jenkins default.";
+        _btnLoadBuildParams.Click += async (_, _) => await RefreshBuildParametersAsync();
+        _cmbBranch.SelectedIndexChanged += async (_, _) => await RefreshBuildParametersAsync();
+        Shown += async (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(_cmbBranch.Text))
+                await RefreshBuildParametersAsync();
+        };
+
+        tabJenkins.Controls.Add(WrapInScrollPanel(panelJenkins));
         tabs.TabPages.Add(tabJenkins);
 
         // ── Tab 2: PPT Slides ──
@@ -972,6 +1060,8 @@ internal sealed class SettingsForm : Form
         btnPanel.Controls.Add(_btnCancel);
         Controls.Add(btnPanel);
         Controls.Add(tabs);
+        // Fill control must be docked last (front of z-order) so the bottom button bar doesn't cover it.
+        tabs.BringToFront();
         CancelButton = _btnCancel;
     }
 
@@ -1071,11 +1161,61 @@ internal sealed class SettingsForm : Form
     {
         _cmbBranch.Items.Clear();
         _cmbBranch.Text = "";
+        CaptureBuildParameterValues();
+        _pnlBuildParams.Controls.Clear();
+        _pnlBuildParams.Controls.Add(_btnLoadBuildParams);
+        _buildParamControls.Clear();
     }
 
     private void UpdateJobPathFromBranch()
     {
         // Branch changed — clear any stale state
+    }
+
+    /// <summary>Selected service branch, or empty when Auto is chosen.</summary>
+    private string GetSelectedServiceBranch()
+    {
+        var text = _cmbServiceBranch.Text.Trim();
+        return string.IsNullOrWhiteSpace(text) || text == AutoServiceBranch ? "" : text;
+    }
+
+    private void UpdateServiceBranchHint()
+    {
+        var umbrella = _cmbBranch.Text.Trim();
+        var selected = GetSelectedServiceBranch();
+        if (string.IsNullOrWhiteSpace(umbrella) && string.IsNullOrWhiteSpace(selected))
+        {
+            _lblServiceBranchStatus.Text = "Latest successful service builds are taken from this branch.";
+            return;
+        }
+
+        var effective = Uri.UnescapeDataString(JenkinsClient.ResolveServiceBranch(umbrella, selected));
+        _lblServiceBranchStatus.Text = string.IsNullOrWhiteSpace(selected)
+            ? $"Auto (default behaviour) → service versions from '{effective}' (main→main, others→develop)."
+            : $"Service versions from '{effective}' (latest successful build, version read from its artifact).";
+    }
+
+    private void PopulateServiceBranches(IEnumerable<string> branches)
+    {
+        var current = GetSelectedServiceBranch();
+        _cmbServiceBranch.Items.Clear();
+        _cmbServiceBranch.Items.Add(AutoServiceBranch);
+        foreach (var branch in new[] { "develop", "main" }.Concat(branches).Distinct(StringComparer.OrdinalIgnoreCase))
+            _cmbServiceBranch.Items.Add(branch);
+        SelectServiceBranch(current);
+    }
+
+    /// <summary>
+    /// Selects via SelectedIndex (adding the item if needed): plain Text assignment on a
+    /// ComboBox is reset to the selected item when its handle is created.
+    /// </summary>
+    private void SelectServiceBranch(string? branch)
+    {
+        var value = string.IsNullOrWhiteSpace(branch) ? AutoServiceBranch : branch.Trim();
+        var idx = _cmbServiceBranch.FindStringExact(value);
+        if (idx < 0)
+            idx = _cmbServiceBranch.Items.Add(value);
+        _cmbServiceBranch.SelectedIndex = idx;
     }
 
     private async Task RefreshJobsAsync()
@@ -1119,7 +1259,10 @@ internal sealed class SettingsForm : Form
             if (!string.IsNullOrWhiteSpace(currentText))
             {
                 var idx = _cmbJobPath.FindStringExact(currentText);
+                // Re-selecting the same repo after a refresh must not clear the chosen branch.
+                _isFilteringJobs = true;
                 if (idx >= 0) _cmbJobPath.SelectedIndex = idx;
+                _isFilteringJobs = false;
             }
 
             // Apply any existing filter
@@ -1169,6 +1312,7 @@ internal sealed class SettingsForm : Form
             var branches = await jenkins.FetchBranchesAsync(jobBasePath);
             _cmbBranch.Items.Clear();
             foreach (var branch in branches) _cmbBranch.Items.Add(branch);
+            PopulateServiceBranches(branches);
             _lblBranchStatus.Text = $"✔ {branches.Count} branch(es) found.";
             _lblBranchStatus.ForeColor = Color.Green;
         }
@@ -1178,6 +1322,138 @@ internal sealed class SettingsForm : Form
             _lblBranchStatus.ForeColor = Color.Red;
         }
         finally { _btnRefreshBranches.Enabled = true; }
+    }
+
+    /// <summary>
+    /// Loads the selected job's own Jenkins parameters (e.g. SkipAPITests) and shows a
+    /// checkbox / dropdown / textbox for each. Jobs without such parameters show nothing.
+    /// </summary>
+    private async Task RefreshBuildParametersAsync()
+    {
+        var jenkinsUrl = _txtJenkinsUrl.Text.Trim().TrimEnd('/');
+        var user = _txtJenkinsUser.Text.Trim();
+        var token = _txtJenkinsToken.Text.Trim();
+        var jobPath = GetFullJobPath();
+
+        CaptureBuildParameterValues();
+
+        if (string.IsNullOrWhiteSpace(jenkinsUrl) || string.IsNullOrWhiteSpace(user) ||
+            string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(GetJobBasePath()) ||
+            string.IsNullOrWhiteSpace(_cmbBranch.Text))
+        {
+            _lblBuildParamsStatus.Text = "⚠ Fill in Jenkins URL, User, Token, Repo and Branch first, then click Load.";
+            _lblBuildParamsStatus.ForeColor = Color.Orange;
+            return;
+        }
+
+        _btnLoadBuildParams.Enabled = false;
+        _lblBuildParamsStatus.Text = "⏳ Loading job parameters from Jenkins...";
+        _lblBuildParamsStatus.ForeColor = Color.Gray;
+
+        try
+        {
+            var tempCfg = new Settings { JenkinsUrl = jenkinsUrl, JenkinsUser = user, JenkinsToken = token, JobPath = jobPath };
+            using var jenkins = new JenkinsClient(tempCfg);
+            var definitions = await jenkins.FetchJobParametersAsync();
+
+            // Branch may have changed while loading — ignore stale results.
+            if (!string.Equals(jobPath, GetFullJobPath(), StringComparison.Ordinal))
+                return;
+
+            ShowBuildParameters(definitions);
+            _lblBuildParamsStatus.Text = definitions.Count == 0
+                ? "✔ This job has no extra build parameters."
+                : $"✔ {definitions.Count} parameter(s). Unchanged options keep the Jenkins default.";
+            _lblBuildParamsStatus.ForeColor = Color.Green;
+        }
+        catch (Exception ex)
+        {
+            _lblBuildParamsStatus.Text = $"✖ Failed to load parameters: {ex.Message}";
+            _lblBuildParamsStatus.ForeColor = Color.Red;
+        }
+        finally { _btnLoadBuildParams.Enabled = true; }
+    }
+
+    private void ShowBuildParameters(IReadOnlyList<JenkinsClient.JobParameterDefinition> definitions)
+    {
+        _pnlBuildParams.SuspendLayout();
+        _pnlBuildParams.Controls.Clear();
+        _pnlBuildParams.Controls.Add(_btnLoadBuildParams);
+        _buildParamControls.Clear();
+
+        foreach (var def in definitions)
+        {
+            var value = _savedJobParameters.TryGetValue(def.Name, out var saved) ? saved : def.DefaultValue;
+            var tip = string.IsNullOrWhiteSpace(def.Description)
+                ? $"{def.Name} (default: {def.DefaultValue})"
+                : $"{def.Description}\n(default: {def.DefaultValue})";
+            Control control;
+
+            if (def.IsBoolean)
+            {
+                control = new CheckBox
+                {
+                    Text = def.Name,
+                    AutoSize = true,
+                    Checked = bool.TryParse(value, out var b) && b,
+                    Margin = new Padding(0, 4, 24, 4)
+                };
+                _pnlBuildParams.Controls.Add(control);
+            }
+            else
+            {
+                var label = new Label { Text = $"{def.Name}:", AutoSize = true, Margin = new Padding(0, 7, 4, 4) };
+                if (def.IsChoice)
+                {
+                    var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, Margin = new Padding(0, 3, 24, 4) };
+                    combo.Items.AddRange([.. def.Choices]);
+                    var idx = def.Choices.ToList().FindIndex(c => string.Equals(c, value, StringComparison.Ordinal));
+                    combo.SelectedIndex = idx >= 0 ? idx : (combo.Items.Count > 0 ? 0 : -1);
+                    control = combo;
+                }
+                else
+                {
+                    control = new TextBox { Text = value, Width = 220, Margin = new Padding(0, 3, 24, 4) };
+                }
+                _buildParamsToolTip.SetToolTip(label, tip);
+                _pnlBuildParams.Controls.Add(label);
+                _pnlBuildParams.Controls.Add(control);
+            }
+
+            _buildParamsToolTip.SetToolTip(control, tip);
+            _buildParamControls.Add((def, control));
+        }
+
+        _pnlBuildParams.ResumeLayout();
+    }
+
+    private static string GetBuildParameterControlValue(Control control) => control switch
+    {
+        CheckBox cb => cb.Checked ? "true" : "false",
+        ComboBox combo => combo.SelectedItem?.ToString() ?? "",
+        _ => control.Text.Trim()
+    };
+
+    /// <summary>
+    /// Stores the values of the currently shown parameter controls. Only values that differ
+    /// from the Jenkins default are kept, so untouched options never override Jenkins.
+    /// </summary>
+    private void CaptureBuildParameterValues()
+    {
+        foreach (var (def, control) in _buildParamControls)
+        {
+            var value = GetBuildParameterControlValue(control);
+            if (string.Equals(value, def.DefaultValue, def.IsBoolean ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                _savedJobParameters.Remove(def.Name);
+            else
+                _savedJobParameters[def.Name] = value;
+        }
+    }
+
+    private Dictionary<string, string> GetJobParameterValues()
+    {
+        CaptureBuildParameterValues();
+        return new Dictionary<string, string>(_savedJobParameters, StringComparer.Ordinal);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -1250,6 +1526,11 @@ internal sealed class SettingsForm : Form
             JenkinsUser = _txtJenkinsUser.Text.Trim(),
             JenkinsToken = _txtJenkinsToken.Text.Trim(),
             JobPath = GetFullJobPath(),
+            JobBranch = _cmbBranch.Text.Trim(),
+            ServiceBranch = GetSelectedServiceBranch(),
+            ServiceOverrides = _txtServiceOverrides.Text.Trim(),
+            JobParameters = GetJobParameterValues(),
+            DeleteFailedBuilds = _chkDeleteFailedBuilds.Checked,
             BuildTimeoutSeconds = int.TryParse(_txtBuildTimeout.Text, out var t) ? t : 7200,
             SysdevBase = sysdevBase,
             RunId = runId,
@@ -1318,6 +1599,21 @@ internal sealed class SettingsForm : Form
             MessageBox.Show("Please fill in the following required fields:\n" +
                 string.Join("\n", missing.Select(f => $"  {f}")),
                 "Missing Required Fields", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        // PowerPoint runs as a single process: closing any open PowerPoint window during
+        // the run would also close the witness deck, so ask the user to close it first.
+        if (Process.GetProcessesByName("POWERPNT").Length > 0 &&
+            MessageBox.Show(
+                "PowerPoint is already running.\n\n" +
+                "The witness recording deck opens in the same PowerPoint process, so closing PowerPoint " +
+                "during the run would also close the witness deck.\n\n" +
+                "Close all PowerPoint windows first (recommended), then click Run again.\n\n" +
+                "Continue anyway?",
+                "PowerPoint Already Open", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+        {
             return;
         }
 
@@ -1863,7 +2159,12 @@ internal sealed class SettingsForm : Form
             _lblRunStatus.Text = $"Failed: {ex.Message}";
             _lblRunStatus.ForeColor = Color.Red;
 
-            // ── Stop recording and close PPT FIRST — no files kept for failures ──
+            // A build Jenkins reported as SUCCESS is kept, with its local evidence;
+            // only builds that failed (or never completed) are rolled back.
+            var buildSucceeded = buildResult.HasValue &&
+                string.Equals(buildResult.Value.Result, "SUCCESS", StringComparison.OrdinalIgnoreCase);
+
+            // ── Stop recording and close PPT FIRST ──
             if (presentation != null)
             {
                 try
@@ -1876,24 +2177,36 @@ internal sealed class SettingsForm : Form
 
             // ── Delete the failed Jenkins build and reset build number ──
             var cleanupMsg = "";
-            if (buildNumber > 0)
+            if (buildNumber > 0 && buildSucceeded)
+            {
+                cleanupMsg = $"\n\n✔ Jenkins build #{buildNumber} succeeded and was kept (the failure happened in a later step)." +
+                             $"\n✔ Evidence kept: {cfg.RunDir}";
+                Console.WriteLine($"> Keeping successful Jenkins build #{buildNumber} and run folder {cfg.RunDir}.");
+            }
+            else if (buildNumber > 0)
+            {
+                // Preserve the evidence of WHY the build failed before anything is deleted.
+                var (logPath, errorLines) = await SaveFailedBuildConsoleAsync(cfg, buildNumber);
+                if (logPath is not null)
+                    cleanupMsg += $"\n\n📄 Jenkins console saved: {logPath}";
+                if (errorLines.Count > 0)
+                    cleanupMsg += "\n\nLast error lines from the Jenkins log:\n" + string.Join("\n", errorLines.Select(l => $"  {l}"));
+            }
+
+            if (buildNumber > 0 && !buildSucceeded && !cfg.DeleteFailedBuilds)
+            {
+                cleanupMsg += $"\n\n✔ Jenkins build #{buildNumber} kept for analysis (\"Delete failed Jenkins builds\" is off).";
+            }
+            else if (buildNumber > 0 && !buildSucceeded)
             {
                 try
                 {
                     using var jenkins = new JenkinsClient(cfg);
-                    var (deleted, buildNumberSet) = await jenkins.DeleteBuildAndResetAsync(buildNumber);
-                    if (deleted && buildNumberSet)
-                    {
-                        cleanupMsg = $"\n\n✔ Build #{buildNumber} deleted.\n✔ Next build number set to #{buildNumber}.";
-                    }
-                    else if (deleted)
-                    {
-                        cleanupMsg = $"\n\n✔ Build #{buildNumber} deleted.\n⚠ Could not set next build number — set it manually to #{buildNumber} in Jenkins.";
-                    }
-                    else
-                    {
-                        cleanupMsg = $"\n\n⚠ Could not delete build #{buildNumber}.";
-                    }
+                    var deleted = await jenkins.DeleteBuildAsync(buildNumber);
+                    cleanupMsg += deleted
+                        ? $"\n\n✔ Build #{buildNumber} deleted. The next run gets a new build number " +
+                          "(numbers are not reused: GitOps branches and artifacts are named after them)."
+                        : $"\n\n⚠ Could not delete build #{buildNumber}.";
 
                     // Navigate browser to the previous build
                     if (deleted)
@@ -1914,12 +2227,12 @@ internal sealed class SettingsForm : Form
                 }
                 catch (Exception delEx)
                 {
-                    cleanupMsg = $"\n\n⚠ Failed cleanup: {delEx.Message}";
+                    cleanupMsg += $"\n\n⚠ Failed cleanup: {delEx.Message}";
                 }
             }
 
-            // ── Delete local run directory (no evidence saved for failures) ──
-            if (!string.IsNullOrWhiteSpace(cfg.RunDir) && Directory.Exists(cfg.RunDir))
+            // ── Delete local run directory (kept when the Jenkins build succeeded) ──
+            if (!buildSucceeded && !string.IsNullOrWhiteSpace(cfg.RunDir) && Directory.Exists(cfg.RunDir))
             {
                 try { Directory.Delete(cfg.RunDir, recursive: true); Console.WriteLine($"> Cleaned up local run dir: {cfg.RunDir}"); }
                 catch (Exception cleanEx) { Console.WriteLine($"[warn] Could not clean run dir: {cleanEx.Message}"); }
@@ -1980,6 +2293,57 @@ internal sealed class SettingsForm : Form
     }
 
     /// <summary>
+    /// Saves the failed build's Jenkins console to &lt;Sysdev&gt;\failed-builds (outside the run folder,
+    /// which is deleted on failure) and returns the last error-looking lines for the error dialog.
+    /// </summary>
+    private static async Task<(string? path, List<string> errorLines)> SaveFailedBuildConsoleAsync(Settings cfg, int buildNumber)
+    {
+        string? log = null;
+        try
+        {
+            using var jenkins = new JenkinsClient(cfg);
+            log = await jenkins.GetConsoleTextAsync(buildNumber);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[warn] Could not download console of build #{buildNumber}: {ex.Message}");
+            var streamed = Path.Combine(cfg.JenkinsDir, "console.log");
+            if (File.Exists(streamed))
+                try { log = await File.ReadAllTextAsync(streamed); } catch { }
+        }
+
+        if (string.IsNullOrWhiteSpace(log))
+            return (null, []);
+
+        string? path = null;
+        try
+        {
+            var dir = Path.Combine(cfg.SysdevBase, "failed-builds");
+            Directory.CreateDirectory(dir);
+            path = Path.Combine(dir, $"{cfg.RunId}_build{buildNumber}_console.log");
+            await File.WriteAllTextAsync(path, log);
+            Console.WriteLine($"> Failed build console saved: {path}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[warn] Could not save failed build console: {ex.Message}");
+        }
+
+        var errorPattern = new System.Text.RegularExpressions.Regex(
+            @"(error|failed|failure|exception|script returned exit code|exit code [1-9])",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var timestamp = new System.Text.RegularExpressions.Regex(@"^\[\d{4}-\d\d-\d\dT[^\]]*\]\s*");
+        var errorLines = log.Split('\n')
+            .Select(l => timestamp.Replace(l.TrimEnd('\r'), "").Trim())
+            .Where(l => l.Length > 0 && !l.StartsWith("+ ") && !l.StartsWith("ha:") && errorPattern.IsMatch(l))
+            .TakeLast(10)
+            .Select(l => l.Length > 180 ? l[..180] + "…" : l)
+            .ToList();
+
+        return (path, errorLines);
+    }
+
+    /// <summary>
     /// Finalize: bring PPT to foreground, add Thank You slide, stop recording,
     /// save video in MP4 format, write evidence hashes and manifest.
     /// </summary>
@@ -1991,6 +2355,7 @@ internal sealed class SettingsForm : Form
         // Try to add Thank You slide — but don't let COM errors lose the recording
         try
         {
+            presentation.EnsurePresentationOpen();
             await presentation.MaximizeFullScreenAsync();
             await presentation.BringToForegroundAsync();
 
@@ -2083,108 +2448,14 @@ internal sealed class SettingsForm : Form
         var resultId = DateTime.Now.ToString("yyyyMMdd_HHmmss");
         var remoteResultFile = $"/tmp/witness_result_{resultId}.txt";
 
-        // Read the witness script lines and build a runner with typewriter effect
-        var lines = File.ReadAllLines(localScriptPath);
-        var runnerSb = new System.Text.StringBuilder();
-        runnerSb.AppendLine("#!/bin/bash");
-        runnerSb.AppendLine("export TERM=xterm");
-        runnerSb.AppendLine($"RESULT_FILE='{remoteResultFile}'");
-        runnerSb.AppendLine("echo 'STATUS=RUNNING' > \"$RESULT_FILE\"");
-        runnerSb.AppendLine("_LINE_NUM=0");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("printf '\\033[1;36m==========================================================='");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("printf '\\033[1;36m  Witness Build - Step-by-Step Execution'");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine($"printf '\\033[1;33m  Host: \\033[1;37m{EscapeBashString(user)}@{EscapeBashString(host)}'");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("printf '\\033[1;33m  Started: \\033[1;37m'$(date)");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("printf '\\033[1;36m===========================================================\\033[0m'");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine($"sleep {(double)_nudTypingPostExec.Value / 1000.0:F2}");
-        runnerSb.AppendLine();
-        int scriptLineNum = 0;
-        foreach (var rawLine in lines)
-        {
-            var line = rawLine.TrimEnd();
-            scriptLineNum++;
-
-            // Skip shebang
-            if (line.StartsWith("#!")) continue;
-
-            // Skip pure decorative comment lines (only ═══ or ─── characters)
-            if (line.StartsWith("# ══") || line.StartsWith("# ──"))
-            {
-                // Check if it has actual text content (not just ═ or ─ decoration)
-                var content = line.TrimStart('#').Trim().Trim('═', '─', ' ');
-                if (string.IsNullOrWhiteSpace(content)) continue; // pure decoration, skip
-
-                // Show section-header comments as banners
-                runnerSb.AppendLine("echo ''");
-                runnerSb.AppendLine("printf '\\033[1;35m-----------------------------------------------------------\\033[0m'");
-                runnerSb.AppendLine("echo ''");
-                runnerSb.AppendLine($"printf '\\033[1;35m{EscapeBashString(line)}\\033[0m'");
-                runnerSb.AppendLine("echo ''");
-                runnerSb.AppendLine("printf '\\033[1;35m-----------------------------------------------------------\\033[0m'");
-                runnerSb.AppendLine("echo ''");
-                runnerSb.AppendLine("echo ''");
-                runnerSb.AppendLine($"sleep {(double)_nudTypingPostExec.Value / 1000.0:F2}");
-                continue;
-            }
-
-            // Skip other comments and blank lines
-            if (line.StartsWith("#") || string.IsNullOrWhiteSpace(line)) continue;
-
-            // Typewriter: display each char slowly, then execute the command
-            var escaped = EscapeBashString(line);
-            runnerSb.AppendLine($"_LINE_NUM={scriptLineNum}");
-            runnerSb.AppendLine($"printf '\\n\\033[1;32m%s@%s:\\033[1;34m%s\\033[0m\\n' \"$(whoami)\" \"$(hostname)\" \"$(pwd)\"");
-            runnerSb.AppendLine($"printf '\\033[1;32m$ \\033[0m'");
-            runnerSb.AppendLine($"echo '{escaped}' | while IFS= read -r -n1 c; do printf \"%s\" \"$c\"; sleep {(double)_nudTypingCharDelay.Value / 1000.0:F3}; done");
-            runnerSb.AppendLine("echo ''");
-            runnerSb.AppendLine($"sleep {(double)_nudTypingPostPause.Value / 1000.0:F2}");
-            runnerSb.AppendLine(line);
-            // On failure: write details to result file, show error in terminal, then exit
-            runnerSb.AppendLine($"_rc=$?; if [ $_rc -ne 0 ]; then");
-            runnerSb.AppendLine($"  echo \"STATUS=FAILED\" > \"$RESULT_FILE\"");
-            runnerSb.AppendLine($"  echo \"EXIT_CODE=$_rc\" >> \"$RESULT_FILE\"");
-            runnerSb.AppendLine($"  echo \"LINE_NUM=$_LINE_NUM\" >> \"$RESULT_FILE\"");
-            runnerSb.AppendLine($"  echo 'FAILED_CMD={escaped}' >> \"$RESULT_FILE\"");
-            runnerSb.AppendLine("  echo ''");
-            runnerSb.AppendLine("  printf '\\033[1;31m===========================================================\\033[0m'");
-            runnerSb.AppendLine("  echo ''");
-            runnerSb.AppendLine("  printf '\\033[1;31m  ❌ COMMAND FAILED (exit code '$_rc')\\033[0m'");
-            runnerSb.AppendLine("  echo ''");
-            runnerSb.AppendLine($"  printf '\\033[1;31m  Line {scriptLineNum}: \\033[1;33m{escaped}\\033[0m'");
-            runnerSb.AppendLine("  echo ''");
-            runnerSb.AppendLine("  printf '\\033[1;31m===========================================================\\033[0m'");
-            runnerSb.AppendLine("  echo ''");
-            runnerSb.AppendLine("  echo ''");
-            runnerSb.AppendLine("  sleep 10");
-            runnerSb.AppendLine("  exit $_rc");
-            runnerSb.AppendLine("fi");
-            runnerSb.AppendLine($"sleep {(double)_nudTypingPostExec.Value / 1000.0:F2}");
-        }
-
-        // Success footer
-        runnerSb.AppendLine($"echo 'STATUS=SUCCESS' > \"$RESULT_FILE\"");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("printf '\\033[1;36m===========================================================\\033[0m'");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("printf '\\033[1;32m  ✅ ALL DONE — Finished: \\033[1;37m'$(date)'\\033[0m'");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("printf '\\033[1;36m===========================================================\\033[0m'");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("echo ''");
-        runnerSb.AppendLine("sleep 5");
+        var runnerText = BuildWitnessRunner(File.ReadAllLines(localScriptPath), remoteResultFile, user, host,
+            (double)_nudTypingCharDelay.Value / 1000.0,
+            (double)_nudTypingPostPause.Value / 1000.0,
+            (double)_nudTypingPostExec.Value / 1000.0);
 
         // Write runner to a temp file and upload (use LF line endings for Linux)
         var tempRunner = Path.Combine(Path.GetTempPath(), $"witness_runner_{resultId}.sh");
-        File.WriteAllText(tempRunner, runnerSb.ToString().Replace("\r\n", "\n"), new System.Text.UTF8Encoding(false));
+        File.WriteAllText(tempRunner, runnerText.Replace("\r\n", "\n"), new System.Text.UTF8Encoding(false));
 
         var remoteRunner = $"/tmp/witness_runner_{resultId}.sh";
         try
@@ -2236,6 +2507,14 @@ internal sealed class SettingsForm : Form
                     throw new InvalidOperationException(
                         $"Witness script failed at line {lineNum} (exit code {exitCode}):\n{failedCmd}");
                 }
+                if (status != "SUCCESS")
+                {
+                    var lastLine = resultLines.FirstOrDefault(l => l.StartsWith("LINE_NUM="))?["LINE_NUM=".Length..];
+                    throw new InvalidOperationException(
+                        "Witness script did not complete — terminal was closed or SSH connection lost" +
+                        (lastLine is null ? "." : $" (last line reached: {lastLine}).") +
+                        "\nSome .sha1 files and the build log may be missing.");
+                }
             }
             else
             {
@@ -2249,6 +2528,115 @@ internal sealed class SettingsForm : Form
             try { File.Delete(tempRunner); } catch { }
             try { await SshHelper.RunSshAsync(sshCfg, $"rm -f '{remoteRunner}' '{remoteResultFile}'"); } catch { }
         }
+    }
+
+    /// <summary>
+    /// Builds the bash runner that types and executes each witness-script command. The runner keeps
+    /// STATUS/LINE_NUM in <paramref name="resultFile"/> so an interrupted run is never reported as success.
+    /// </summary>
+    internal static string BuildWitnessRunner(string[] lines, string resultFile, string user, string host,
+        double charDelaySec, double postPauseSec, double postExecSec)
+    {
+        static string Sec(double s) => s.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var remoteResultFile = resultFile;
+        var runnerSb = new System.Text.StringBuilder();
+        runnerSb.AppendLine("#!/bin/bash");
+        runnerSb.AppendLine("export TERM=xterm");
+        runnerSb.AppendLine($"RESULT_FILE='{remoteResultFile}'");
+        runnerSb.AppendLine("echo 'STATUS=RUNNING' > \"$RESULT_FILE\"");
+        runnerSb.AppendLine("_LINE_NUM=0");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("printf '\\033[1;36m==========================================================='");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("printf '\\033[1;36m  Witness Build - Step-by-Step Execution'");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine($"printf '\\033[1;33m  Host: \\033[1;37m{EscapeBashString(user)}@{EscapeBashString(host)}'");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("printf '\\033[1;33m  Started: \\033[1;37m'$(date)");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("printf '\\033[1;36m===========================================================\\033[0m'");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine($"sleep {Sec(postExecSec)}");
+        runnerSb.AppendLine();
+        int scriptLineNum = 0;
+        foreach (var rawLine in lines)
+        {
+            var line = rawLine.TrimEnd();
+            scriptLineNum++;
+
+            // Skip shebang
+            if (line.StartsWith("#!")) continue;
+
+            // Skip pure decorative comment lines (only ═══ or ─── characters)
+            if (line.StartsWith("# ══") || line.StartsWith("# ──"))
+            {
+                // Check if it has actual text content (not just ═ or ─ decoration)
+                var content = line.TrimStart('#').Trim().Trim('═', '─', ' ');
+                if (string.IsNullOrWhiteSpace(content)) continue; // pure decoration, skip
+
+                // Show section-header comments as banners
+                runnerSb.AppendLine("echo ''");
+                runnerSb.AppendLine("printf '\\033[1;35m-----------------------------------------------------------\\033[0m'");
+                runnerSb.AppendLine("echo ''");
+                runnerSb.AppendLine($"printf '\\033[1;35m{EscapeBashString(line)}\\033[0m'");
+                runnerSb.AppendLine("echo ''");
+                runnerSb.AppendLine("printf '\\033[1;35m-----------------------------------------------------------\\033[0m'");
+                runnerSb.AppendLine("echo ''");
+                runnerSb.AppendLine("echo ''");
+                runnerSb.AppendLine($"sleep {Sec(postExecSec)}");
+                continue;
+            }
+
+            // Skip other comments and blank lines
+            if (line.StartsWith("#") || string.IsNullOrWhiteSpace(line)) continue;
+
+            // Typewriter: display each char slowly, then execute the command
+            var escaped = EscapeBashString(line);
+            runnerSb.AppendLine($"_LINE_NUM={scriptLineNum}");
+            runnerSb.AppendLine($"printf 'STATUS=RUNNING\\nLINE_NUM={scriptLineNum}\\n' > \"$RESULT_FILE\"");
+            runnerSb.AppendLine($"printf '\\n\\033[1;32m%s@%s:\\033[1;34m%s\\033[0m\\n' \"$(whoami)\" \"$(hostname)\" \"$(pwd)\"");
+            runnerSb.AppendLine($"printf '\\033[1;32m$ \\033[0m'");
+            runnerSb.AppendLine($"echo '{escaped}' | while IFS= read -r -n1 c; do printf \"%s\" \"$c\"; sleep {Sec(charDelaySec)}; done");
+            runnerSb.AppendLine("echo ''");
+            runnerSb.AppendLine($"sleep {Sec(postPauseSec)}");
+            runnerSb.AppendLine(line);
+            // On failure: write details to result file, show error in terminal, then exit
+            runnerSb.AppendLine($"_rc=$?; if [ $_rc -ne 0 ]; then");
+            runnerSb.AppendLine($"  echo \"STATUS=FAILED\" > \"$RESULT_FILE\"");
+            runnerSb.AppendLine($"  echo \"EXIT_CODE=$_rc\" >> \"$RESULT_FILE\"");
+            runnerSb.AppendLine($"  echo \"LINE_NUM=$_LINE_NUM\" >> \"$RESULT_FILE\"");
+            runnerSb.AppendLine($"  echo 'FAILED_CMD={escaped}' >> \"$RESULT_FILE\"");
+            runnerSb.AppendLine("  echo ''");
+            runnerSb.AppendLine("  printf '\\033[1;31m===========================================================\\033[0m'");
+            runnerSb.AppendLine("  echo ''");
+            runnerSb.AppendLine("  printf '\\033[1;31m  ❌ COMMAND FAILED (exit code '$_rc')\\033[0m'");
+            runnerSb.AppendLine("  echo ''");
+            runnerSb.AppendLine($"  printf '\\033[1;31m  Line {scriptLineNum}: \\033[1;33m{escaped}\\033[0m'");
+            runnerSb.AppendLine("  echo ''");
+            runnerSb.AppendLine("  printf '\\033[1;31m===========================================================\\033[0m'");
+            runnerSb.AppendLine("  echo ''");
+            runnerSb.AppendLine("  echo ''");
+            runnerSb.AppendLine("  sleep 10");
+            runnerSb.AppendLine("  exit $_rc");
+            runnerSb.AppendLine("fi");
+            runnerSb.AppendLine($"sleep {Sec(postExecSec)}");
+        }
+
+        // Success footer
+        runnerSb.AppendLine($"echo 'STATUS=SUCCESS' > \"$RESULT_FILE\"");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("printf '\\033[1;36m===========================================================\\033[0m'");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("printf '\\033[1;32m  ✅ ALL DONE — Finished: \\033[1;37m'$(date)'\\033[0m'");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("printf '\\033[1;36m===========================================================\\033[0m'");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("echo ''");
+        runnerSb.AppendLine("sleep 5");
+        return runnerSb.ToString().Replace("\r\n", "\n");
     }
 
     private static string EscapeBashString(string s) =>
@@ -2775,6 +3163,21 @@ internal sealed class SettingsForm : Form
         ColumnStyles = { new ColumnStyle(SizeType.Absolute, 170), new ColumnStyle(SizeType.Percent, 100) }
     };
 
+    /// <summary>
+    /// Hosts an auto-sizing table in a scrolling panel. TableLayoutPanel's own AutoScroll
+    /// under-measures its last rows, leaving the bottom controls unreachable on small screens.
+    /// </summary>
+    private static Panel WrapInScrollPanel(TableLayoutPanel table)
+    {
+        table.AutoScroll = false;
+        table.Dock = DockStyle.Top;
+        table.AutoSize = true;
+        table.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        var host = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        host.Controls.Add(table);
+        return host;
+    }
+
     private static void AddSectionHeader(TableLayoutPanel panel, string text, ref int row)
     {
         var lbl = new Label { Text = text, Font = new Font("Segoe UI", 10f, FontStyle.Bold), ForeColor = Color.FromArgb(0, 90, 158), AutoSize = true, Padding = new Padding(0, 10, 0, 4) };
@@ -2804,9 +3207,21 @@ internal sealed class SettingsForm : Form
     {
         _txtJenkinsUrl.Text = cfg.JenkinsUrl; _txtJenkinsUser.Text = cfg.JenkinsUser; _txtJenkinsToken.Text = cfg.JenkinsToken;
         _txtBuildTimeout.Text = cfg.BuildTimeoutSeconds.ToString(); _txtSysdevDir.Text = cfg.SysdevBase;
+        _chkDeleteFailedBuilds.Checked = cfg.DeleteFailedBuilds;
         var (basePath, branch) = Settings.SplitJobPath(cfg.JobPath);
-        _isFilteringJobs = true; _cmbJobPath.Text = basePath; _isFilteringJobs = false;
+        _isFilteringJobs = true;
+        if (!string.IsNullOrWhiteSpace(basePath))
+        {
+            // DropDownList ignores Text that isn't an item, so add the saved repo before selecting it.
+            var jobIdx = _cmbJobPath.FindStringExact(basePath);
+            _cmbJobPath.SelectedIndex = jobIdx >= 0 ? jobIdx : _cmbJobPath.Items.Add(basePath);
+        }
+        _isFilteringJobs = false;
         if (!string.IsNullOrWhiteSpace(branch)) _cmbBranch.Text = branch;
+        SelectServiceBranch(cfg.ServiceBranch);
+        _txtServiceOverrides.Text = cfg.ServiceOverrides.Replace(";", Environment.NewLine);
+        _savedJobParameters = new Dictionary<string, string>(cfg.JobParameters, StringComparer.Ordinal);
+        UpdateServiceBranchHint();
         if (string.IsNullOrWhiteSpace(cfg.WitnessTitle) || cfg.WitnessTitle == "Witness Build") UpdatePptTitleFromRepo();
         else _txtWitnessTitle.Text = cfg.WitnessTitle;
         if (string.IsNullOrWhiteSpace(cfg.Slide1Title)) UpdatePptTitleFromRepo();
@@ -2874,7 +3289,7 @@ internal sealed class SettingsForm : Form
 
             var dict = new Dictionary<string, object>
             {
-                ["Jenkins"] = new { Url = _txtJenkinsUrl.Text.Trim(), User = _txtJenkinsUser.Text.Trim(), ApiToken = _txtJenkinsToken.Text.Trim(), Job = GetFullJobPath(), JobBranch = _cmbBranch.Text.Trim(), BuildTimeoutSeconds = int.TryParse(_txtBuildTimeout.Text, out var t) ? t : 7200 },
+                ["Jenkins"] = new { Url = _txtJenkinsUrl.Text.Trim(), User = _txtJenkinsUser.Text.Trim(), ApiToken = _txtJenkinsToken.Text.Trim(), Job = GetFullJobPath(), JobBranch = _cmbBranch.Text.Trim(), ServiceBranch = GetSelectedServiceBranch(), ServiceOverrides = _txtServiceOverrides.Text.Trim(), Parameters = GetJobParameterValues(), DeleteFailedBuilds = _chkDeleteFailedBuilds.Checked, BuildTimeoutSeconds = int.TryParse(_txtBuildTimeout.Text, out var t) ? t : 7200 },
                 ["SysdevDir"] = _txtSysdevDir.Text.Trim(),
                 ["WitnessTitle"] = _txtWitnessTitle.Text.Trim(),
                 ["Slides"] = new { Slide1Title = _txtSlide1Title.Text.Trim(), Slide1Subtitle = _txtSlide1Subtitle.Text.Trim(), Slide2Title = _txtSlide2Title.Text.Trim(), Slide2Subtitle = _txtSlide2Subtitle.Text.Trim(), Slide3Title = _txtSlide3Title.Text.Trim(), Slide3Subtitle = _txtSlide3Subtitle.Text.Trim() },
@@ -2928,6 +3343,10 @@ internal sealed class SettingsForm : Form
         JenkinsToken = _txtJenkinsToken.Text.Trim(),
         JobPath = GetFullJobPath(),
         JobBranch = _cmbBranch.Text.Trim(),
+        ServiceBranch = GetSelectedServiceBranch(),
+        ServiceOverrides = _txtServiceOverrides.Text.Trim(),
+        JobParameters = GetJobParameterValues(),
+        DeleteFailedBuilds = _chkDeleteFailedBuilds.Checked,
         SysdevBase = _txtSysdevDir.Text.Trim(),
         WitnessTitle = _txtWitnessTitle.Text.Trim(),
         BuildTimeoutSeconds = int.TryParse(_txtBuildTimeout.Text, out var t) ? t : 7200,

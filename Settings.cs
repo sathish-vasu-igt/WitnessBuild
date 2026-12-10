@@ -97,6 +97,16 @@ internal sealed class Settings
     public string? LinuxKeyPath { get; set; }
     public string? LinuxDestDir { get; init; }
 
+    /// <summary>
+    /// Released files (local or UNC paths, separated by ';' or new lines) that replace every
+    /// same-named file the papush produced, e.g. a legacy image from the PA release share.
+    /// The witness script copies them in visibly before hashing. Empty = papush output is used.
+    /// </summary>
+    public string ReleasedArtifacts { get; init; } = "";
+
+    public IReadOnlyList<string> ReleasedArtifactPaths =>
+        ReleasedArtifacts.Split(new[] { ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     public bool HasLinux => !string.IsNullOrWhiteSpace(LinuxHost)
                          && !string.IsNullOrWhiteSpace(LinuxUser)
                          && !string.IsNullOrWhiteSpace(LinuxKeyPath)

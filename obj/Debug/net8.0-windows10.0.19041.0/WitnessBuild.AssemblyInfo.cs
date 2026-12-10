@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("WitnessBuild")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+802454ddc1f5322959b520924e4d29b7d80981dc")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+31cdb8c8b6505369d3b8c344e2a49337d29bcee1")]
 [assembly: System.Reflection.AssemblyProductAttribute("WitnessBuild")]
 [assembly: System.Reflection.AssemblyTitleAttribute("WitnessBuild")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

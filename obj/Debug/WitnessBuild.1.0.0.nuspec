@@ -1,0 +1,27 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd">
+  <metadata>
+    <id>WitnessBuild</id>
+    <version>1.0.0</version>
+    <authors>WitnessBuild</authors>
+    <description>Package Description</description>
+    <repository type="git" commit="31cdb8c8b6505369d3b8c344e2a49337d29bcee1" />
+    <dependencies>
+      <group targetFramework="net8.0-windows10.0.19041">
+        <dependency id="Microsoft.Extensions.Configuration" version="8.0.0" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Configuration.EnvironmentVariables" version="8.0.0" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Configuration.FileExtensions" version="8.0.0" exclude="Build,Analyzers" />
+        <dependency id="Microsoft.Extensions.Configuration.Json" version="8.0.0" exclude="Build,Analyzers" />
+      </group>
+    </dependencies>
+    <frameworkReferences>
+      <group targetFramework="net8.0-windows10.0.19041">
+        <frameworkReference name="Microsoft.WindowsDesktop.App.WindowsForms" />
+      </group>
+    </frameworkReferences>
+  </metadata>
+  <files>
+    <file src="C:\Sathish\ACEREST\WitnessBuuildAutomation\bin\Debug\net8.0-windows10.0.19041.0\WitnessBuild.runtimeconfig.json" target="lib\net8.0-windows10.0.19041\WitnessBuild.runtimeconfig.json" />
+    <file src="C:\Sathish\ACEREST\WitnessBuuildAutomation\bin\Debug\net8.0-windows10.0.19041.0\WitnessBuild.dll" target="lib\net8.0-windows10.0.19041\WitnessBuild.dll" />
+  </files>
+</package>

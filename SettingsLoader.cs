@@ -67,7 +67,6 @@ static class SettingsLoader
             LinuxUser = C("Linux:User"),
             LinuxKeyPath = C("Linux:KeyPath") ?? DetectDefaultSshKey(),
             LinuxDestDir = C("Linux:DestDir"),
-            ReleasedArtifacts = C("Linux:ReleasedArtifacts") ?? "",
 
             LinuxWorkDir = C("LinuxScript:WorkDir"),
             LinuxProductName = C("LinuxScript:ProductName"),

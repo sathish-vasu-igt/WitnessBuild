@@ -22,11 +22,11 @@ static class SshHelper
     /// Copies a local file to the remote host via SCP.
     /// </summary>
     public static async Task<(int code, string stdout, string stderr)> RunScpAsync(
-        Settings cfg, string localPath, string remotePath, int timeoutMs = 120_000)
+        Settings cfg, string localPath, string remotePath)
     {
         var args = $"-i \"{cfg.LinuxKeyPath}\" -o StrictHostKeyChecking=accept-new -o BatchMode=yes " +
                    $"\"{localPath}\" \"{cfg.LinuxUser}@{cfg.LinuxHost}:{remotePath}\"";
-        return await RunProcessAsync(cfg.ScpPath, args, timeoutMs);
+        return await RunProcessAsync(cfg.ScpPath, args);
     }
 
     /// <summary>

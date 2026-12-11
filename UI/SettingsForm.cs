@@ -103,16 +103,6 @@ internal sealed class SettingsForm : Form
         MinimumSize = new Size(0, 42)
     };
 
-    // ── Released files that replace papush output (e.g. legacy image from the PA release share) ──
-    private readonly TextBox _txtReleasedArtifacts = new()
-    {
-        Multiline = true,
-        ScrollBars = ScrollBars.Vertical,
-        Font = new Font("Consolas", 9f),
-        Height = 42,
-        MinimumSize = new Size(0, 42)
-    };
-
     // ── Job build parameters (loaded from the selected Jenkins job) ──
     private readonly FlowLayoutPanel _pnlBuildParams = new()
     {
@@ -653,9 +643,6 @@ internal sealed class SettingsForm : Form
         AddField(panelLinux, "SSH Key Path:", _txtLinuxKeyPath, ref row);
         AddFieldWithHint(panelLinux, "Remote Dest Dir:", _txtLinuxDestDir,
             "Select a folder from the Linux host (click 📂 to fetch)", ref row);
-        AddFieldWithHint(panelLinux, "Released artifacts:", _txtReleasedArtifacts,
-            "Optional. One file path per line (e.g. \\\\data\\shares\\PA\\Release\\...\\Tar Image\\<file>.tar.gz). " +
-            "Replaces every same-named papush file before hashing. Empty = use papush output.", ref row);
         // SSH Test + Fetch dirs buttons
         var sshTestFlow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false, Padding = new Padding(0) };
         sshTestFlow.Controls.Add(_btnTestSsh);
@@ -1558,7 +1545,6 @@ internal sealed class SettingsForm : Form
             LinuxUser = _txtLinuxUser.Text.Trim(),
             LinuxKeyPath = ResolveKeyPath(_txtLinuxKeyPath.Text.Trim()),
             LinuxDestDir = _txtLinuxDestDir.Text.Trim(),
-            ReleasedArtifacts = GetReleasedArtifactsSetting(),
             SshPath = "ssh",
             ScpPath = "scp",
             // Timing & timeouts
@@ -1753,12 +1739,6 @@ internal sealed class SettingsForm : Form
             // Create timestamp marker for fallback service discovery
             await SshHelper.RunSshAsync(cfg, "touch /tmp/.witness_start");
 
-            // Upload released files (if configured) while the papush runs
-            var releasedStagedDir = $"/tmp/witness_released_{DateTime.Now:yyyyMMdd_HHmmss}";
-            var releasedStagingTask = cfg.ReleasedArtifactPaths.Count > 0
-                ? StageReleasedArtifactsAsync(cfg, releasedStagedDir)
-                : null;
-
             // Launch papush in visible terminal
             _lblRunStatus.Text = $"Running {artifactFileName} in terminal...";
             _lblRunStatus.ForeColor = Color.FromArgb(0, 120, 80);
@@ -1806,11 +1786,6 @@ internal sealed class SettingsForm : Form
             papushRunnerSb.AppendLine($"sleep {(double)_nudTypingPostPause.Value / 1000.0:F2}");
             papushRunnerSb.AppendLine(bashExecCmd);
             papushRunnerSb.AppendLine("EXIT_CODE=$?");
-            papushRunnerSb.AppendLine($"_FAILED_CMD='bash {escapedArtifact}'");
-            if (releasedStagingTask != null)
-                papushRunnerSb.Append(BuildReleasedArtifactsStep(releasedStagedDir,
-                    cfg.ReleasedArtifactPaths.Select(Path.GetFileName).OfType<string>(),
-                    (double)_nudTypingCharDelay.Value / 1000.0, (double)_nudTypingPostPause.Value / 1000.0));
             papushRunnerSb.AppendLine();
             papushRunnerSb.AppendLine("echo ''");
             papushRunnerSb.AppendLine("echo ''");
@@ -1824,7 +1799,7 @@ internal sealed class SettingsForm : Form
             papushRunnerSb.AppendLine("else");
             papushRunnerSb.AppendLine("  echo 'STATUS=FAILED' > \"$RESULT_FILE\"");
             papushRunnerSb.AppendLine("  echo \"EXIT_CODE=$EXIT_CODE\" >> \"$RESULT_FILE\"");
-            papushRunnerSb.AppendLine("  echo \"FAILED_CMD=$_FAILED_CMD\" >> \"$RESULT_FILE\"");
+            papushRunnerSb.AppendLine($"  echo 'FAILED_CMD=bash {escapedArtifact}' >> \"$RESULT_FILE\"");
             papushRunnerSb.AppendLine("  printf '\\033[1;31m===========================================================\\033[0m'");
             papushRunnerSb.AppendLine("  echo ''");
             papushRunnerSb.AppendLine("  printf '\\033[1;31m  FAILED (exit code '$EXIT_CODE') — '$(date)'\\033[0m'");
@@ -1865,10 +1840,6 @@ internal sealed class SettingsForm : Form
             try { File.Delete(batFile); } catch { }
             try { await SshHelper.RunSshAsync(cfg, $"rm -f '{remotePapushRunner}'"); } catch { }
             var totalMin = (DateTime.Now - startTime).TotalMinutes;
-
-            // Surface an upload failure of released artifacts (the terminal only shows a short reason)
-            if (releasedStagingTask != null)
-                await releasedStagingTask;
 
             // Check result file
             var (prc, presult, _) = await SshHelper.RunSshAsync(cfg, $"cat '{remotePapushResult}' 2>/dev/null");
@@ -2171,8 +2142,6 @@ internal sealed class SettingsForm : Form
             // ══════════════════════════════════════════════════════════════
             // 6. Finalize: Thank You slide, stop recording, save video, evidence
             // ══════════════════════════════════════════════════════════════
-            if (releasedStagingTask != null)
-                try { await SshHelper.RunSshAsync(cfg, $"rm -rf '{releasedStagedDir}'"); } catch { }
             await FinalizeRecordingAndEvidence(presentation, cfg, buildResult);
 
             var statusMsg = $"Done! Build #{buildNumber} ({buildResult.Value.Result})";
@@ -2668,128 +2637,6 @@ internal sealed class SettingsForm : Form
         runnerSb.AppendLine("echo ''");
         runnerSb.AppendLine("sleep 5");
         return runnerSb.ToString().Replace("\r\n", "\n");
-    }
-
-    private string GetReleasedArtifactsSetting() =>
-        string.Join(";", _txtReleasedArtifacts.Text
-            .Split(new[] { ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-
-    /// <summary>
-    /// Uploads each configured released file to <paramref name="stagedDir"/> on the Linux host
-    /// and checks the remote SHA-1 against the local file. Returns (source, file name, sha1).
-    /// </summary>
-    private static async Task<List<(string Source, string FileName, string Sha1)>> StageReleasedArtifactsAsync(
-        Settings cfg, string stagedDir)
-    {
-        var staged = new List<(string Source, string FileName, string Sha1)>();
-        var paths = cfg.ReleasedArtifactPaths;
-        if (paths.Count == 0) return staged;
-
-        var dupes = paths.GroupBy(Path.GetFileName, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
-        if (dupes.Count > 0)
-            throw new InvalidOperationException($"Released artifacts have duplicate file names: {string.Join(", ", dupes)}");
-
-        var (mc, _, me) = await SshHelper.RunSshAsync(cfg, $"rm -rf '{stagedDir}' && mkdir -p '{stagedDir}'");
-        if (mc != 0)
-            throw new InvalidOperationException($"Could not create {stagedDir} on Linux: {me.Trim()}");
-
-        try
-        {
-            foreach (var path in paths)
-                staged.Add(await StageReleasedArtifactAsync(cfg, stagedDir, path));
-            await SshHelper.RunSshAsync(cfg, $"touch '{stagedDir}/.ready'");
-        }
-        catch (Exception ex)
-        {
-            // Lets the papush terminal stop waiting and show why.
-            var msg = EscapeBashString(ex.Message.ReplaceLineEndings(" "));
-            try { await SshHelper.RunSshAsync(cfg, $"echo '{msg}' > '{stagedDir}/.failed'"); } catch { }
-            throw;
-        }
-        return staged;
-    }
-
-    private static async Task<(string Source, string FileName, string Sha1)> StageReleasedArtifactAsync(
-        Settings cfg, string stagedDir, string path)
-    {
-        if (!File.Exists(path))
-            throw new FileNotFoundException($"Released artifact not found: {path}", path);
-
-        var name = Path.GetFileName(path);
-        string sha1;
-        await using (var fs = File.OpenRead(path))
-            sha1 = Convert.ToHexString(await System.Security.Cryptography.SHA1.HashDataAsync(fs)).ToLowerInvariant();
-
-        var remotePath = $"{stagedDir}/{name}";
-        var (sc, _, se) = await SshHelper.RunScpAsync(cfg, path, remotePath, Math.Max(cfg.ScpTimeoutSeconds, 60) * 1000);
-        if (sc != 0)
-            throw new InvalidOperationException($"Upload of released artifact {name} failed: {se.Trim()}");
-
-        var (hc, ho, _) = await SshHelper.RunSshAsync(cfg, $"sha1sum '{EscapeBashString(remotePath)}'");
-        var remoteSha1 = ho.Trim().Split(' ', 2)[0];
-        if (hc != 0 || !remoteSha1.Equals(sha1, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException(
-                $"Released artifact {name} SHA-1 mismatch after upload (local {sha1}, remote {remoteSha1}).");
-
-        Console.WriteLine($"> Released artifact staged: {name} ({sha1})");
-        return (path, name, sha1);
-    }
-
-    /// <summary>
-    /// Bash appended to the papush runner: once the papush succeeded, waits for the released
-    /// files to be uploaded, then visibly copies each over every same-named file the papush
-    /// produced in this run (newer than /tmp/.witness_start, outside WitnessBuild/).
-    /// Sets EXIT_CODE and _FAILED_CMD on failure.
-    /// </summary>
-    internal static string BuildReleasedArtifactsStep(string stagedDir, IEnumerable<string> fileNames,
-        double charDelaySec, double postPauseSec, int waitSeconds = 1800)
-    {
-        static string Sec(double s) => s.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
-        var staged = EscapeBashString(stagedDir);
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine("_type() {");
-        sb.AppendLine("  printf '\\n\\033[1;32m%s@%s:\\033[1;34m%s\\033[0m\\n' \"$(whoami)\" \"$(hostname)\" \"$(pwd)\"");
-        sb.AppendLine("  printf '\\033[1;32m$ \\033[0m'");
-        sb.AppendLine($"  printf '%s' \"$1\" | while IFS= read -r -n1 c; do printf '%s' \"$c\"; sleep {Sec(charDelaySec)}; done");
-        sb.AppendLine($"  echo ''; sleep {Sec(postPauseSec)}");
-        sb.AppendLine("}");
-        sb.AppendLine("if [ $EXIT_CODE -eq 0 ]; then");
-        sb.AppendLine($"  STAGED='{staged}'");
-        sb.AppendLine("  echo ''");
-        sb.AppendLine("  printf '\\033[1;35m-----------------------------------------------------------\\033[0m\\n'");
-        sb.AppendLine("  printf '\\033[1;35m# ── Released artifacts (copied from the release share) ──\\033[0m\\n'");
-        sb.AppendLine("  printf '\\033[1;35m-----------------------------------------------------------\\033[0m\\n'");
-        sb.AppendLine($"  for _i in $(seq 1 {waitSeconds}); do");
-        sb.AppendLine("    if [ -f \"$STAGED/.ready\" ] || [ -f \"$STAGED/.failed\" ]; then break; fi");
-        sb.AppendLine("    [ $_i -eq 1 ] && echo 'Waiting for released artifacts upload to finish...'");
-        sb.AppendLine("    sleep 1");
-        sb.AppendLine("  done");
-        sb.AppendLine("  if [ ! -f \"$STAGED/.ready\" ]; then");
-        sb.AppendLine("    cat \"$STAGED/.failed\" 2>/dev/null");
-        sb.AppendLine("    EXIT_CODE=97; _FAILED_CMD='released artifacts were not uploaded to '\"$STAGED\"");
-        sb.AppendLine("  fi");
-        sb.AppendLine("fi");
-        sb.AppendLine("if [ $EXIT_CODE -eq 0 ]; then");
-        sb.AppendLine("  _type \"cd '$STAGED'\"; cd \"$STAGED\"");
-        sb.AppendLine("  _type 'ls -l'; ls -l");
-        foreach (var name in fileNames)
-        {
-            var n = EscapeBashString(name);
-            var findCmd = $"find /root -type f -name '{n}' -newer /tmp/.witness_start -not -path '*/WitnessBuild/*'";
-            sb.AppendLine($"  _type \"sha1sum '{n}'\"; sha1sum '{n}'");
-            sb.AppendLine($"  _type \"{findCmd.Replace("\"", "\\\"")}\"");
-            sb.AppendLine($"  _T=$({findCmd} 2>/dev/null); echo \"$_T\"");
-            sb.AppendLine("  if [ -z \"$_T\" ]; then");
-            sb.AppendLine($"    EXIT_CODE=98; _FAILED_CMD='no papush file named {n} to replace'");
-            sb.AppendLine("  else");
-            sb.AppendLine("    while IFS= read -r _t; do");
-            sb.AppendLine($"      _type \"cp -f '{n}' '$_t'\"");
-            sb.AppendLine($"      if ! cp -f '{n}' \"$_t\"; then EXIT_CODE=99; _FAILED_CMD=\"cp -f {n} $_t\"; fi");
-            sb.AppendLine("    done <<< \"$_T\"");
-            sb.AppendLine("  fi");
-        }
-        sb.AppendLine("fi");
-        return sb.ToString();
     }
 
     private static string EscapeBashString(string s) =>
@@ -3384,7 +3231,6 @@ internal sealed class SettingsForm : Form
         _txtSlide3Subtitle.Text = cfg.Slide3Subtitle;
         _txtLinuxHost.Text = cfg.LinuxHost ?? ""; _txtLinuxUser.Text = cfg.LinuxUser ?? "";
         _txtLinuxKeyPath.Text = cfg.LinuxKeyPath ?? ""; _txtLinuxDestDir.Text = cfg.LinuxDestDir ?? "";
-        _txtReleasedArtifacts.Text = string.Join(Environment.NewLine, cfg.ReleasedArtifactPaths);
 
         // Timing & Timeout fields
         _nudSshTimeout.Value = Math.Clamp(cfg.SshTimeoutSeconds, (int)_nudSshTimeout.Minimum, (int)_nudSshTimeout.Maximum);
@@ -3448,7 +3294,7 @@ internal sealed class SettingsForm : Form
                 ["WitnessTitle"] = _txtWitnessTitle.Text.Trim(),
                 ["Slides"] = new { Slide1Title = _txtSlide1Title.Text.Trim(), Slide1Subtitle = _txtSlide1Subtitle.Text.Trim(), Slide2Title = _txtSlide2Title.Text.Trim(), Slide2Subtitle = _txtSlide2Subtitle.Text.Trim(), Slide3Title = _txtSlide3Title.Text.Trim(), Slide3Subtitle = _txtSlide3Subtitle.Text.Trim() },
                 ["Ssh"] = new { Path = "ssh", ScpPath = "scp" },
-                ["Linux"] = new { Host = _txtLinuxHost.Text.Trim(), User = _txtLinuxUser.Text.Trim(), KeyPath = _txtLinuxKeyPath.Text.Trim(), DestDir = _txtLinuxDestDir.Text.Trim(), ReleasedArtifacts = GetReleasedArtifactsSetting() },
+                ["Linux"] = new { Host = _txtLinuxHost.Text.Trim(), User = _txtLinuxUser.Text.Trim(), KeyPath = _txtLinuxKeyPath.Text.Trim(), DestDir = _txtLinuxDestDir.Text.Trim() },
                 ["Timings"] = new { SshTimeoutSeconds = (int)_nudSshTimeout.Value, ScpTimeoutSeconds = (int)_nudScpTimeout.Value, JenkinsHttpTimeoutSeconds = (int)_nudJenkinsHttpTimeout.Value, JenkinsPollIntervalSeconds = (int)_nudJenkinsPollInterval.Value, FfmpegFramerate = (int)_nudFfmpegFramerate.Value, FfmpegStopTimeoutSeconds = (int)_nudFfmpegStopTimeout.Value, RecordingDelayMs = (int)_nudRecordingDelay.Value, SlideHoldSeconds = (int)_nudSlideHold.Value }
             };
             if (linuxScript != null)
@@ -3514,7 +3360,6 @@ internal sealed class SettingsForm : Form
         LinuxUser = NullIfEmpty(_txtLinuxUser.Text),
         LinuxKeyPath = NullIfEmpty(_txtLinuxKeyPath.Text),
         LinuxDestDir = NullIfEmpty(_txtLinuxDestDir.Text),
-        ReleasedArtifacts = GetReleasedArtifactsSetting(),
         // Timing & Timeouts
         SshTimeoutSeconds = (int)_nudSshTimeout.Value,
         ScpTimeoutSeconds = (int)_nudScpTimeout.Value,
